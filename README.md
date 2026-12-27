@@ -154,6 +154,11 @@ El proyecto incluye ya el generador estático (`docs/`) y el workflow [`.github/
 
 Cada día laborable a las `22:15 UTC` (o pulsando **Run workflow**), tu runner descargará en local los filings nuevos, regenerará `docs/data/offers.json` y hará `push` para actualizar la web automáticamente.
 
+Además, el workflow [`.github/workflows/intraday-alerts.yml`](.github/workflows/intraday-alerts.yml) ejecuta cada **30 minutos** en horario de mercado US (`13:00–22:00 UTC`, L–V) el comando rápido `intraday`:
+- Detecta **pre-anuncios** de subastas holandesas / *tender offers* en **`8-K` y `SC TO-C`** antes de que se publique el `SC TO-I`.
+- Detecta **nuevos filings *odd-lot*** al momento, avisa por Telegram/Discord y sincroniza la web si aparece uno nuevo.
+- Vigila los **precios en vivo** de las ofertas abiertas y te avisa cuando alguna cae **por debajo del precio mínimo del rango** (≥ 1% de margen garantizado en el suelo) o sufre una nueva caída adicional (≥ 3%).
+
 > **Integración con IA externa:** Consulta [`AI_ANALYZER_GUIDE.md`](AI_ANALYZER_GUIDE.md) para ver el flujo completo de `docs/data/pending_ai.json` y `docs/data/ai_overrides.json` que permite a una IA externa analizar cada oferta nueva y enriquecer la web sin que el GitHub Action sobrescriba los cambios.
 
 ## Tests

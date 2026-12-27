@@ -32,7 +32,15 @@ from .config import (
 )
 from .downloader import FilingDownloader
 from .efts import ODD_LOT_QUERY
-from .market import load_listed_securities, pick_primary_listing
+from .intraday import (
+    check_open_price_opportunities,
+    dispatch_intraday_alerts,
+    load_intraday_state,
+    save_intraday_state,
+    scan_new_intraday_filings,
+    scan_preannouncements,
+)
+from .market import ListedSecurity, load_listed_securities, pick_primary_listing
 from .search import (
     filing_accession,
     filing_cik_str,
@@ -366,7 +374,94 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Carpeta destino de GitHub Pages (por defecto: {DEFAULT_SITE_DIR}).",
     )
 
+    # intraday
+    intra_parser = subparsers.add_parser(
+        "intraday",
+        help=(
+            "Radar rapido intradia: detecta pre-anuncios 8-K/SC TO-C, nuevos filings odd-lot "
+            "y alertas de caida de precio por debajo del minimo en ofertas abiertas."
+        ),
+    )
+    intra_parser.add_argument(
+        "--days",
+        type=int,
+        default=3,
+        help="Ventana de dias hacia atras para pre-anuncios 8-K/SC TO-C (por defecto: 3).",
+    )
+    intra_parser.add_argument(
+        "--exchange",
+        nargs="+",
+        help="Filtra por bolsa(s), ej.: --exchange NYSE Nasdaq.",
+    )
+    intra_parser.add_argument(
+        "-o",
+        "--output-dir",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIR / "watch_odd_lot",
+        help="Carpeta con manifest.csv, ofertas_resumen.csv y estado intradia.",
+    )
+    intra_parser.add_argument(
+        "--site-dir",
+        type=Path,
+        help="Carpeta de GitHub Pages (ej. docs) para leer ai_overrides.json / offers.json y reconstruir si hay nuevos filings.",
+    )
+    intra_parser.add_argument(
+        "--min-floor-pct",
+        type=float,
+        default=1.0,
+        help="Margen minimo garantizado (%%) por debajo del suelo de la oferta para avisar (por defecto: 1.0).",
+    )
+    intra_parser.add_argument(
+        "--dip-step-pct",
+        type=float,
+        default=3.0,
+        help="Caida adicional (%%) necesaria para volver a avisar de la misma oferta (por defecto: 3.0).",
+    )
+    intra_parser.add_argument(
+        "--sync-on-new",
+        action="store_true",
+        help="Si aparece un nuevo filing SC TO-I/T odd-lot intradia, descarga y actualiza docs/ automaticamente.",
+    )
+    intra_parser.add_argument(
+        "--no-prices",
+        action="store_true",
+        help="Omite la comprobacion de precios en vivo en Yahoo Finance.",
+    )
+    intra_parser.add_argument(
+        "--webhook-url",
+        help="URL de webhook (o variable de entorno TENDER_WEBHOOK_URL).",
+    )
+    intra_parser.add_argument(
+        "--telegram-token",
+        help="Token del bot de Telegram (o variable de entorno TELEGRAM_BOT_TOKEN).",
+    )
+    intra_parser.add_argument(
+        "--telegram-chat-id",
+        help="Chat ID de Telegram (o variable de entorno TELEGRAM_CHAT_ID).",
+    )
+    intra_parser.add_argument(
+        "--identity",
+        "--user-agent",
+        dest="identity",
+        help="Identidad SEC EDGAR (opcional si esta en .env).",
+    )
+    intra_parser.add_argument("-v", "--verbose", action="store_true", help="Logs detallados.")
+
     return parser
+
+
+def _resolve_listed_map(
+    identity: str,
+    exchanges: list[str] | None,
+) -> dict[str, ListedSecurity]:
+    allowed_ex = {e.strip().upper() for e in exchanges if e.strip()} if exchanges else None
+    cik_map = load_listed_securities(identity=identity)
+    result: dict[str, ListedSecurity] = {}
+    for cik, listings in cik_map.items():
+        primary = pick_primary_listing(listings, allowed_exchanges=allowed_ex)
+        if primary is not None:
+            result[cik] = primary
+    return result
 
 
 def _resolve_allowed_ciks(
@@ -530,6 +625,106 @@ def _handle_build_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_intraday(args: argparse.Namespace) -> int:
+    identity = resolve_identity(args.identity)
+    listed_by_cik = _resolve_listed_map(identity=identity, exchanges=args.exchange)
+    output_dir: Path = args.output_dir
+    state_path = output_dir / "intraday_state.json"
+    state = load_intraday_state(state_path)
+
+    seen_pre = set(state.get("seen_preannouncements") or [])  # type: ignore[arg-type]
+    seen_fil = set(state.get("seen_filings") or [])  # type: ignore[arg-type]
+    price_state = dict(state.get("price_alerts") or {})  # type: ignore[arg-type]
+
+    new_filings, next_seen_fil = scan_new_intraday_filings(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        days=min(max(1, args.days), 5),
+        seen_accessions=seen_fil,
+        manifest_path=output_dir / "manifest.csv",
+    )
+    preannouncements, next_seen_pre = scan_preannouncements(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        days=args.days,
+        seen_accessions=seen_pre,
+    )
+
+    opportunities = []
+    next_price_state = price_state
+    if not args.no_prices:
+        site_dir: Path | None = args.site_dir
+        offers_json = (site_dir / "data" / "offers.json") if site_dir else None
+        overrides_json = (site_dir / "data" / "ai_overrides.json") if site_dir else None
+        opportunities, next_price_state = check_open_price_opportunities(
+            summary_csv_path=output_dir / "ofertas_resumen.csv",
+            offers_json_path=offers_json,
+            overrides_path=overrides_json,
+            price_state=price_state,  # type: ignore[arg-type]
+            min_floor_pct=args.min_floor_pct,
+            dip_step_pct=args.dip_step_pct,
+        )
+
+    print(
+        f"Radar intradia: {len(new_filings)} nuevos filings odd-lot | "
+        f"{len(preannouncements)} pre-anuncios 8-K/SC TO-C | "
+        f"{len(opportunities)} oportunidades de precio."
+    )
+    for f in new_filings:
+        print(f"  [NUEVO] {f.ticker} ({f.exchange}) {f.form} {f.filing_date} - {f.company_name}")
+    for p in preannouncements:
+        print(f"  [PRE]   {p.ticker} ({p.exchange}) {p.form} {p.filing_date} - {p.company_name}")
+    for o in opportunities:
+        print(
+            f"  [PRECIO] {o.ticker}: ${o.live_price:.2f} vs ${o.offer_price_min:.2f}-${o.offer_price_max:.2f} "
+            f"(suelo +${o.floor_profit_99:.2f} / {o.floor_return_pct:+.1f}%)"
+        )
+
+    webhook_url = getattr(args, "webhook_url", None) or os.getenv("TENDER_WEBHOOK_URL")
+    telegram_token = getattr(args, "telegram_token", None) or os.getenv("TELEGRAM_BOT_TOKEN")
+    telegram_chat_id = getattr(args, "telegram_chat_id", None) or os.getenv("TELEGRAM_CHAT_ID")
+    sent = dispatch_intraday_alerts(
+        new_filings=new_filings,
+        preannouncements=preannouncements,
+        opportunities=opportunities,
+        webhook_url=webhook_url,
+        telegram_token=telegram_token,
+        telegram_chat_id=telegram_chat_id,
+    )
+    if sent:
+        print(f"Alertas intradia enviadas: {', '.join(sent)}.")
+
+    save_intraday_state(
+        state_path,
+        {
+            "seen_preannouncements": sorted(next_seen_pre),
+            "seen_filings": sorted(next_seen_fil),
+            "price_alerts": next_price_state,
+        },
+    )
+
+    # Optionally download & rebuild GitHub Pages immediately when a brand-new odd-lot filing lands
+    if new_filings and args.sync_on_new:
+        print("Nuevo filing odd-lot detectado intradia: sincronizando descargas y web...")
+        sync_argv = [
+            "watch",
+            "--days",
+            str(max(3, args.days)),
+            "-o",
+            str(output_dir),
+        ]
+        if args.exchange:
+            sync_argv.extend(["--exchange", *args.exchange])
+        if args.site_dir:
+            sync_argv.extend(["--site-dir", str(args.site_dir)])
+        if args.identity:
+            sync_argv.extend(["--identity", args.identity])
+        sync_args = build_parser().parse_args(sync_argv)
+        return _run_search_and_maybe_download(sync_args)
+
+    return 0
+
+
 def _run_search_and_maybe_download(args: argparse.Namespace) -> int:
     forms = resolve_forms(
         preset=args.preset,
@@ -686,6 +881,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _handle_analyze(args)
         if args.command == "build-site":
             return _handle_build_site(args)
+        if args.command == "intraday":
+            return _handle_intraday(args)
         return _run_search_and_maybe_download(args)
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)

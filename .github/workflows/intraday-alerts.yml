@@ -1,0 +1,81 @@
+name: Intraday SEC Tender Offers Radar (30m)
+
+on:
+  schedule:
+    # Cada 30 minutos de lunes a viernes en horario de mercado US (13:00-22:00 UTC)
+    - cron: "*/30 13-22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sec-tender-offers-runner
+  cancel-in-progress: false
+
+jobs:
+  intraday-radar:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate persistent Python environment
+        shell: bash
+        run: |
+          DATA_DIR="/sec-data"
+          if [ ! -d "$DATA_DIR" ] || [ ! -w "$DATA_DIR" ]; then
+            DATA_DIR="$HOME/.sec-tender-offers-data"
+            mkdir -p "$DATA_DIR"
+          fi
+          echo "SEC_DATA_DIR=$DATA_DIR" >> "$GITHUB_ENV"
+
+          VENV_DIR="$DATA_DIR/venv"
+          if [ ! -d "$VENV_DIR" ]; then
+            python3 -m venv "$VENV_DIR" || python -m venv "$VENV_DIR"
+            if [ -f "$VENV_DIR/bin/pip" ]; then
+              "$VENV_DIR/bin/pip" install --upgrade pip
+              "$VENV_DIR/bin/pip" install -e .
+            else
+              "$VENV_DIR/Scripts/pip.exe" install --upgrade pip
+              "$VENV_DIR/Scripts/pip.exe" install -e .
+            fi
+          fi
+
+      - name: Run intraday pre-announcements, new filings & price-dip radar
+        shell: bash
+        env:
+          EDGAR_IDENTITY: ${{ secrets.EDGAR_IDENTITY }}
+          TENDER_WEBHOOK_URL: ${{ secrets.TENDER_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          VENV_DIR="$SEC_DATA_DIR/venv"
+          PY="$VENV_DIR/bin/python"
+          [ -f "$VENV_DIR/Scripts/python.exe" ] && PY="$VENV_DIR/Scripts/python.exe"
+
+          DL_DIR="$SEC_DATA_DIR/downloads/live_odd_lot"
+          mkdir -p "$DL_DIR"
+
+          PYTHONPATH=src "$PY" sec_downloader.py intraday \
+            --days 3 \
+            --exchange NYSE Nasdaq \
+            --min-floor-pct 1.0 \
+            --dip-step-pct 3.0 \
+            --sync-on-new \
+            -o "$DL_DIR" \
+            --site-dir docs
+
+      - name: Commit & push docs only if a new filing updated the site
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/
+          if git diff --cached --quiet; then
+            echo "Sin cambios nuevos en docs/ (radar silencioso)"
+            exit 0
+          fi
+          git commit -m "chore(intraday): nuevo tender offer detectado $(date -u +'%Y-%m-%d %H:%M')"
+          git push

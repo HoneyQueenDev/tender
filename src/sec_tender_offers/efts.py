@@ -18,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 SEC_EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
 ODD_LOT_QUERY = '"odd lot" OR "odd-lot" OR "odd lots" OR "odd-lots"'
+PRE_ANNOUNCE_QUERY = (
+    '"modified Dutch auction" OR "Dutch auction tender offer" '
+    'OR "self-tender offer" OR ("issuer tender offer" AND "common stock") '
+    'OR ("tender offer" AND "odd lot")'
+)
+PRE_ANNOUNCE_FORMS: tuple[str, ...] = ("8-K", "SC TO-C")
 
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 _ODD_LOT_RE = re.compile(r"odd[\s\-]+lots?", re.IGNORECASE)
