@@ -860,7 +860,13 @@ function escapeHtml(text) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeHttpsUrl(url) {
+  const s = String(url || "").trim();
+  return s.startsWith("https://") ? s : "#";
 }
 
 function fmtMoney(val) {
@@ -993,10 +999,11 @@ function fmtStatusBadge(o) {
 
 function fmtExpiration(o) {
   if (!o.expiration_date) return '<span class="muted">—</span>';
+  const exp = escapeHtml(o.expiration_date);
   if (o.status === "OPEN" && o.days_remaining !== null) {
-    return `${o.expiration_date} <span class="muted">(${o.days_remaining}d)</span>`;
+    return `${exp} <span class="muted">(${Number(o.days_remaining)}d)</span>`;
   }
-  return o.expiration_date;
+  return exp;
 }
 
 function fmtMarketOrFinal(o) {
@@ -1115,7 +1122,7 @@ function renderTable() {
         <td><strong>${escapeHtml(o.offer_price_display)}</strong></td>
         <td>${fmtMarketOrFinal(o)}</td>
         <td>${fmtProfit(o)}</td>
-        <td><a class="sec-link" href="${escapeHtml(o.sec_url)}" target="_blank" rel="noopener">EDGAR ↗</a></td>
+        <td><a class="sec-link" href="${escapeHtml(safeHttpsUrl(o.sec_url))}" target="_blank" rel="noopener noreferrer">EDGAR ↗</a></td>
       </tr>`;
     })
     .join("");

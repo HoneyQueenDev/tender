@@ -61,16 +61,15 @@ jobs:
           mkdir -p "$DL_DIR"
 
           # Mantiene siempre el ano actual + el ano anterior (ej. 2025 y 2026)
-          # y borra del servidor los ficheros crudos de ofertas ya cerradas (--prune-closed)
+          # y borra del servidor los ficheros crudos de ofertas ya cerradas (--prune-closed).
+          # Los secretos de alertas se leen desde variables de entorno (nunca como flags CLI).
           START_YEAR=$(( $(date -u +%Y) - 1 ))
-          ARGS=(watch --start-year "$START_YEAR" --exchange NYSE Nasdaq --prune-closed -o "$DL_DIR" --site-dir docs)
-          if [ -n "${TENDER_WEBHOOK_URL:-}" ]; then
-            ARGS+=(--webhook-url "$TENDER_WEBHOOK_URL")
-          fi
-          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
-            ARGS+=(--telegram-token "$TELEGRAM_BOT_TOKEN" --telegram-chat-id "$TELEGRAM_CHAT_ID")
-          fi
-          "$PY" sec_downloader.py "${ARGS[@]}"
+          "$PY" sec_downloader.py watch \
+            --start-year "$START_YEAR" \
+            --exchange NYSE Nasdaq \
+            --prune-closed \
+            -o "$DL_DIR" \
+            --site-dir docs
 
       - name: Commit & push updated GitHub Pages data
         shell: bash

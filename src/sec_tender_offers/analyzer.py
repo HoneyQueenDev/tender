@@ -692,6 +692,7 @@ def send_webhook_alert(
     events: list[tuple[str, OfferSummary]] | None = None,
 ) -> int:
     """Send a concise JSON alert to a Discord/Slack-compatible webhook."""
+    import urllib.error
     import urllib.request
 
     alert_items = events if events is not None else collect_alert_events(summaries)[0]
@@ -717,8 +718,13 @@ def send_webhook_alert(
         headers={"Content-Type": "application/json", "User-Agent": "sec-tender-offers/0.4"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Error enviando alerta al webhook (HTTP {exc.code})") from None
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Error de red enviando alerta al webhook ({exc.reason})") from None
     return len(alert_items)
 
 
@@ -730,6 +736,7 @@ def send_telegram_alert(
 ) -> int:
     """Send an HTML-formatted alert via the Telegram Bot API."""
     import html as html_mod
+    import urllib.error
     import urllib.request
 
     alert_items = events if events is not None else collect_alert_events(summaries)[0]
@@ -773,8 +780,13 @@ def send_telegram_alert(
         headers={"Content-Type": "application/json", "User-Agent": "sec-tender-offers/0.4"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Error enviando alerta a Telegram (HTTP {exc.code})") from None
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Error de red enviando alerta a Telegram ({exc.reason})") from None
     return len(alert_items)
 
 
