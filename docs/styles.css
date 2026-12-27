@@ -171,7 +171,7 @@ table {
 }
 
 th, td {
-  padding: 12px 14px;
+  padding: 10px 11px;
   text-align: left;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -260,6 +260,66 @@ a.sec-link:hover { text-decoration: underline; }
   text-align: center;
   color: var(--muted);
   padding: 36px 16px;
+}
+
+.summary-section {
+  margin-top: 32px;
+}
+
+.summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.summary-header h2 {
+  margin: 0;
+  font-size: 1.18rem;
+  letter-spacing: -0.01em;
+}
+
+.summary-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.total-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.num {
+  text-align: right;
+}
+
+.tickers-cell {
+  white-space: normal;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+tr.year-subtotal td {
+  background: rgba(56, 189, 248, 0.08);
+  font-weight: 700;
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+tfoot tr.grand-total td {
+  background: var(--surface-alt);
+  font-weight: 700;
+  font-size: 0.95rem;
+  border-top: 2px solid var(--border);
+  border-bottom: none;
 }
 
 .footer {

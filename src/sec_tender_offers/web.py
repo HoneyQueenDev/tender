@@ -240,6 +240,40 @@ _INDEX_HTML = """<!DOCTYPE html>
         </tbody>
       </table>
     </section>
+
+    <section class="summary-section" id="monthlySummarySection">
+      <div class="summary-header">
+        <div>
+          <h2>Resumen de beneficios por mes y año</h2>
+          <p class="subtitle">Ofertas cerradas con precio final de recompra (inversión de 99 acciones)</p>
+        </div>
+        <div class="summary-controls">
+          <label class="checkbox-label">
+            <input type="checkbox" id="onlyActionable" checked />
+            Solo operables (mercado &lt; oferta máx.)
+          </label>
+          <div class="total-pill" id="summaryTotalPill">Total: —</div>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table id="summaryTable">
+          <thead>
+            <tr>
+              <th>Mes / Año</th>
+              <th>Operaciones</th>
+              <th>Ganadoras / Perdedoras</th>
+              <th>Símbolos</th>
+              <th class="num">Beneficio (99 acc.)</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody">
+            <tr><td colspan="5" class="empty">Calculando resumen...</td></tr>
+          </tbody>
+          <tfoot id="summaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
   </main>
 
   <footer class="footer container">
@@ -424,7 +458,7 @@ table {
 }
 
 th, td {
-  padding: 12px 14px;
+  padding: 10px 11px;
   text-align: left;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -513,6 +547,66 @@ a.sec-link:hover { text-decoration: underline; }
   text-align: center;
   color: var(--muted);
   padding: 36px 16px;
+}
+
+.summary-section {
+  margin-top: 32px;
+}
+
+.summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.summary-header h2 {
+  margin: 0;
+  font-size: 1.18rem;
+  letter-spacing: -0.01em;
+}
+
+.summary-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.total-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.num {
+  text-align: right;
+}
+
+.tickers-cell {
+  white-space: normal;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+tr.year-subtotal td {
+  background: rgba(56, 189, 248, 0.08);
+  font-weight: 700;
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+tfoot tr.grand-total td {
+  background: var(--surface-alt);
+  font-weight: 700;
+  font-size: 0.95rem;
+  border-top: 2px solid var(--border);
+  border-bottom: none;
 }
 
 .footer {
@@ -635,6 +729,157 @@ function renderTable() {
     .join("");
 }
 
+const MONTH_NAMES_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+function fmtSignedMoney(val) {
+  const num = Number(val);
+  const cls = num >= 0 ? "pos" : "neg";
+  const sign = num >= 0 ? "+" : "-";
+  return `<span class="${cls}">${sign}$${Math.abs(num).toFixed(2)}</span>`;
+}
+
+function fmtYearMonth(ym) {
+  const parts = ym.split("-");
+  if (parts.length !== 2) return ym;
+  const year = parts[0];
+  const monthIdx = Number(parts[1]) - 1;
+  const name = MONTH_NAMES_ES[monthIdx] || parts[1];
+  return `${name} ${year}`;
+}
+
+function renderMonthlySummary() {
+  const onlyOddLot = document.getElementById("onlyOddLot").checked;
+  const exchange = document.getElementById("exchangeFilter").value;
+  const onlyActionable = document.getElementById("onlyActionable").checked;
+
+  const eligible = allOffers.filter((o) => {
+    if (o.status !== "CLOSED") return false;
+    if (o.profit_99_min === null || o.profit_99_min === undefined) return false;
+    if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
+    if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
+    if (
+      onlyActionable &&
+      o.market_price_at_announcement !== null &&
+      o.offer_price_max !== null &&
+      Number(o.market_price_at_announcement) >= Number(o.offer_price_max)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById("summaryBody");
+  const tfoot = document.getElementById("summaryFoot");
+  const totalPill = document.getElementById("summaryTotalPill");
+
+  if (!eligible.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="5" class="empty">No hay ofertas cerradas con beneficio calculado para los filtros actuales.</td></tr>';
+    tfoot.innerHTML = "";
+    totalPill.innerHTML = "Total: $0.00";
+    return;
+  }
+
+  const byMonth = new Map();
+  for (const o of eligible) {
+    const rawDate = o.expiration_date || o.latest_filing_date || o.start_date || "";
+    const ym = rawDate.length >= 7 ? rawDate.slice(0, 7) : "Sin fecha";
+    if (!byMonth.has(ym)) {
+      byMonth.set(ym, { ym, year: ym.slice(0, 4), count: 0, wins: 0, losses: 0, profit: 0, tickers: [] });
+    }
+    const bucket = byMonth.get(ym);
+    const p = Number(o.profit_99_min);
+    bucket.count += 1;
+    if (p >= 0) bucket.wins += 1;
+    else bucket.losses += 1;
+    bucket.profit += p;
+    if (o.ticker) bucket.tickers.push(o.ticker);
+  }
+
+  const months = Array.from(byMonth.values()).sort((a, b) => b.ym.localeCompare(a.ym));
+  const yearsCount = new Set(months.map((m) => m.year)).size;
+
+  const rowsHtml = [];
+  let grandCount = 0;
+  let grandWins = 0;
+  let grandLosses = 0;
+  let grandProfit = 0;
+
+  let curYear = null;
+  let yCount = 0;
+  let yWins = 0;
+  let yLosses = 0;
+  let yProfit = 0;
+
+  const flushYearSubtotal = () => {
+    if (curYear !== null && yearsCount > 1) {
+      rowsHtml.push(`
+        <tr class="year-subtotal">
+          <td>Subtotal ${escapeHtml(curYear)}</td>
+          <td>${yCount}</td>
+          <td><span class="pos">${yWins}</span> / <span class="neg">${yLosses}</span></td>
+          <td class="muted">—</td>
+          <td class="num">${fmtSignedMoney(yProfit)}</td>
+        </tr>`);
+    }
+  };
+
+  for (const m of months) {
+    if (curYear !== null && m.year !== curYear) {
+      flushYearSubtotal();
+      yCount = 0;
+      yWins = 0;
+      yLosses = 0;
+      yProfit = 0;
+    }
+    curYear = m.year;
+    yCount += m.count;
+    yWins += m.wins;
+    yLosses += m.losses;
+    yProfit += m.profit;
+
+    grandCount += m.count;
+    grandWins += m.wins;
+    grandLosses += m.losses;
+    grandProfit += m.profit;
+
+    rowsHtml.push(`
+      <tr>
+        <td><strong>${escapeHtml(fmtYearMonth(m.ym))}</strong></td>
+        <td>${m.count}</td>
+        <td><span class="pos">${m.wins}</span> / <span class="neg">${m.losses}</span></td>
+        <td class="tickers-cell">${escapeHtml(m.tickers.join(", ") || "—")}</td>
+        <td class="num">${fmtSignedMoney(m.profit)}</td>
+      </tr>`);
+  }
+  flushYearSubtotal();
+
+  tbody.innerHTML = rowsHtml.join("");
+  tfoot.innerHTML = `
+    <tr class="grand-total">
+      <td>TOTAL</td>
+      <td>${grandCount}</td>
+      <td><span class="pos">${grandWins}</span> / <span class="neg">${grandLosses}</span></td>
+      <td class="muted">${grandCount ? Math.round((grandWins / grandCount) * 100) : 0}% acierto</td>
+      <td class="num">${fmtSignedMoney(grandProfit)}</td>
+    </tr>`;
+
+  totalPill.innerHTML = `Total: ${fmtSignedMoney(grandProfit)}`;
+}
+
 async function init() {
   try {
     const res = await fetch("data/offers.json?t=" + Date.now());
@@ -649,9 +894,12 @@ async function init() {
 
     allOffers = payload.offers || [];
     renderTable();
+    renderMonthlySummary();
   } catch (err) {
     document.getElementById("offersBody").innerHTML =
       `<tr><td colspan="10" class="empty">Error cargando data/offers.json: ${escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("summaryBody").innerHTML =
+      `<tr><td colspan="5" class="empty">Error cargando resumen.</td></tr>`;
   }
 }
 
@@ -664,9 +912,16 @@ document.querySelectorAll(".tab").forEach((btn) => {
   });
 });
 
-document.getElementById("onlyOddLot").addEventListener("change", renderTable);
-document.getElementById("exchangeFilter").addEventListener("change", renderTable);
+document.getElementById("onlyOddLot").addEventListener("change", () => {
+  renderTable();
+  renderMonthlySummary();
+});
+document.getElementById("exchangeFilter").addEventListener("change", () => {
+  renderTable();
+  renderMonthlySummary();
+});
 document.getElementById("searchInput").addEventListener("input", renderTable);
+document.getElementById("onlyActionable").addEventListener("change", renderMonthlySummary);
 
 init();
 """

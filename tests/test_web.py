@@ -79,6 +79,11 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     assert (site_dir / "app.js").is_file()
     assert (site_dir / ".nojekyll").is_file()
 
+    index_html = (site_dir / "index.html").read_text(encoding="utf-8")
+    app_js = (site_dir / "app.js").read_text(encoding="utf-8")
+    assert 'id="summaryTable"' in index_html
+    assert "renderMonthlySummary" in app_js
+
     payload = json.loads((site_dir / "data" / "offers.json").read_text(encoding="utf-8"))
     assert payload["stats"]["open_odd_lot"] == 1
     assert payload["offers"][0]["ticker"] == "GTE"

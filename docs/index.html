@@ -84,6 +84,40 @@
         </tbody>
       </table>
     </section>
+
+    <section class="summary-section" id="monthlySummarySection">
+      <div class="summary-header">
+        <div>
+          <h2>Resumen de beneficios por mes y año</h2>
+          <p class="subtitle">Ofertas cerradas con precio final de recompra (inversión de 99 acciones)</p>
+        </div>
+        <div class="summary-controls">
+          <label class="checkbox-label">
+            <input type="checkbox" id="onlyActionable" checked />
+            Solo operables (mercado &lt; oferta máx.)
+          </label>
+          <div class="total-pill" id="summaryTotalPill">Total: —</div>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table id="summaryTable">
+          <thead>
+            <tr>
+              <th>Mes / Año</th>
+              <th>Operaciones</th>
+              <th>Ganadoras / Perdedoras</th>
+              <th>Símbolos</th>
+              <th class="num">Beneficio (99 acc.)</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody">
+            <tr><td colspan="5" class="empty">Calculando resumen...</td></tr>
+          </tbody>
+          <tfoot id="summaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
   </main>
 
   <footer class="footer container">
