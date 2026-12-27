@@ -212,6 +212,13 @@ tbody tr:hover {
   padding: 3px 9px;
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+a.ticker-pill:hover {
+  background: rgba(56, 189, 248, 0.28);
+  text-decoration: underline;
 }
 
 .badge {

@@ -98,7 +98,7 @@ function renderTable() {
           <span class="company-sub">${escapeHtml(o.security_type)}${o.notes ? " · " + escapeHtml(o.notes) : ""}</span>
           ${o.ai_summary ? `<div class="ai-box">${escapeHtml(o.ai_summary)}${o.ai_risks ? `<br><strong>Riesgos:</strong> ${escapeHtml(o.ai_risks)}` : ""}</div>` : ""}
         </td>
-        <td><span class="ticker-pill">${escapeHtml(o.ticker || "—")}</span></td>
+        <td>${o.ticker ? `<a class="ticker-pill" href="https://finance.yahoo.com/quote/${encodeURIComponent(o.ticker)}" target="_blank" rel="noopener" title="Ver ${escapeHtml(o.ticker)} en Yahoo Finance">${escapeHtml(o.ticker)} ↗</a>` : '<span class="muted">—</span>'}</td>
         <td>${escapeHtml(o.exchange || "—")}</td>
         <td>${escapeHtml(o.start_date || "—")}</td>
         <td>${fmtExpiration(o)}</td>
