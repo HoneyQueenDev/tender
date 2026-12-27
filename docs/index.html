@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEC Tender Offers Odd-Lot Monitor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>SEC Tender Offers &mdash; Monitor Odd-Lot</h1>
+        <p class="subtitle">Seguimiento automático diario de ofertas de recompra (NYSE &amp; Nasdaq)</p>
+      </div>
+      <div class="updated-badge" id="updatedAt">Cargando datos...</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpiGrid">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">Ofertas Abiertas (Odd-Lot)</span>
+        <strong class="kpi-value" id="kpiOpenOddLot">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Abiertas</span>
+        <strong class="kpi-value" id="kpiOpen">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Ofertas Cerradas</span>
+        <strong class="kpi-value" id="kpiClosed">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Histórico</span>
+        <strong class="kpi-value" id="kpiTotal">-</strong>
+      </article>
+    </section>
+
+    <section class="controls">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-status="OPEN">Abiertas</button>
+        <button class="tab" data-status="ALL">Todas</button>
+        <button class="tab" data-status="CLOSED">Cerradas</button>
+      </div>
+
+      <div class="filters">
+        <label class="checkbox-label">
+          <input type="checkbox" id="onlyOddLot" checked />
+          Solo prioridad Odd-Lot
+        </label>
+        <select id="exchangeFilter" aria-label="Filtrar por bolsa">
+          <option value="ALL">Todas las bolsas</option>
+          <option value="NYSE">NYSE</option>
+          <option value="Nasdaq">Nasdaq</option>
+        </select>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Buscar empresa o ticker (ej. GTE, BARK, SEER)..."
+          autocomplete="off"
+        />
+      </div>
+    </section>
+
+    <section class="table-wrapper">
+      <table id="offersTable">
+        <thead>
+          <tr>
+            <th>Estado</th>
+            <th>Acción / Empresa</th>
+            <th>Símbolo</th>
+            <th>Bolsa</th>
+            <th>Inicio</th>
+            <th>Fin / Cierre</th>
+            <th>Precio de la Oferta</th>
+            <th>Precio Actual / Cierre Final</th>
+            <th>Est. 99 acc.</th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+        <tbody id="offersBody">
+          <tr><td colspan="10" class="empty">Cargando ofertas...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Fuente: SEC EDGAR (<code>SC TO-I</code>, <code>SC TO-I/A</code>, <code>SC TO-T</code>) y Yahoo Finance. Información meramente informativa; verifica siempre el folleto oficial antes de operar.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

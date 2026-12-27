@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sec-tender-offers"
+version = "0.2.0"
+description = "CLI tool powered by edgartools to search and download SEC EDGAR tender offer filings (SC TO-I and related forms)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "edgartools>=6.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+sec-tender-offers = "sec_tender_offers.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

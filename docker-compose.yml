@@ -1,0 +1,29 @@
+# Stack listo para desplegar en Arcane (Docker Compose).
+# Levanta un GitHub Actions Self-Hosted Runner en tu servidor con volumen persistente
+# para guardar los ficheros descargados de SEC EDGAR y ejecutar el workflow diario
+# (.github/workflows/daily-tender-offers.yml) que actualiza GitHub Pages (docs/).
+
+services:
+  github-runner:
+    image: myoung34/github-runner:latest
+    container_name: sec-tender-offers-runner
+    restart: unless-stopped
+    environment:
+      # URL de tu repositorio en GitHub (ej: https://github.com/tu-usuario/sec-tender-offers)
+      REPO_URL: ${GITHUB_REPO_URL}
+      # Token personal de GitHub (PAT) con permiso 'repo' (para registrar el runner automaticamente)
+      ACCESS_TOKEN: ${GITHUB_ACCESS_TOKEN}
+      RUNNER_NAME: arcane-sec-runner
+      RUNNER_WORKDIR: /tmp/runner-work
+      LABELS: self-hosted,linux,arcane
+      EPHEMERAL: "false"
+    volumes:
+      # Persiste las descargas de la SEC y el cache de Python/edgartools en tu servidor
+      - sec_downloads:/tmp/runner-work/tender/tender/downloads
+      - sec_cache:/root/.edgar
+      - pip_cache:/root/.cache/pip
+
+volumes:
+  sec_downloads:
+  sec_cache:
+  pip_cache:

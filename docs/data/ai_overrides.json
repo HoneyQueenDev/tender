@@ -1,0 +1,3 @@
+{
+  "_comment": "Anade aqui entradas por clave TICKER_YYYY-MM-DD (ej. GTE_2026-12-18) desde tu IA externa. Campos soportados: ai_rating, ai_summary, ai_risks, o cualquier campo de offers.json para sobrescribirlo."
+}
