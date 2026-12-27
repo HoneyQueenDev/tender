@@ -59,8 +59,9 @@ jobs:
           mkdir -p "$DL_DIR"
 
           # Mantiene siempre el ano actual + el ano anterior (ej. 2025 y 2026)
+          # y borra del servidor los ficheros crudos de ofertas ya cerradas (--prune-closed)
           START_YEAR=$(( $(date -u +%Y) - 1 ))
-          ARGS=(watch --start-year "$START_YEAR" --exchange NYSE Nasdaq -o "$DL_DIR" --site-dir docs)
+          ARGS=(watch --start-year "$START_YEAR" --exchange NYSE Nasdaq --prune-closed -o "$DL_DIR" --site-dir docs)
           if [ -n "${WEBHOOK_URL:-}" ]; then
             ARGS+=(--webhook-url "$WEBHOOK_URL")
           fi

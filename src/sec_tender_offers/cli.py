@@ -15,6 +15,8 @@ from typing import Any, Sequence
 from .analyzer import (
     OfferSummary,
     analyze_manifest,
+    load_pruned_accessions,
+    prune_closed_filings,
     send_webhook_alert,
     write_alert_markdown,
     write_summary_csv,
@@ -330,6 +332,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Si se indica (ej. docs), regenera automaticamente la web de GitHub Pages tras actualizar.",
     )
+    watch_parser.add_argument(
+        "--prune-closed",
+        action="store_true",
+        help="Borra los ficheros descargados de ofertas ya cerradas tras archivar su resumen.",
+    )
 
     # build-site
     site_parser = subparsers.add_parser(
@@ -574,12 +581,18 @@ def _run_search_and_maybe_download(args: argparse.Namespace) -> int:
         )
         return 0
 
+    skip_accs = (
+        load_pruned_accessions(args.output_dir)
+        if getattr(args, "prune_closed", False) and not getattr(args, "overwrite", False)
+        else None
+    )
     downloader = FilingDownloader(
         output_dir=args.output_dir,
         extensions=getattr(args, "extensions", None),
         include_full_txt=getattr(args, "include_full_txt", False),
         overwrite=getattr(args, "overwrite", False),
         detect_odd_lot=bool(args.odd_lot),
+        skip_accessions=skip_accs,
     )
     summary = downloader.download_all(filings)
 
@@ -624,6 +637,16 @@ def _run_search_and_maybe_download(args: argparse.Namespace) -> int:
                 site_dir=site_dir,
             )
             print(f"Web de GitHub Pages actualizada en: {built.resolve()}")
+        if getattr(args, "prune_closed", False):
+            pruned_n, freed_b = prune_closed_filings(
+                output_dir=args.output_dir,
+                summaries=summaries,
+                manifest_path=args.output_dir / "manifest.csv",
+            )
+            print(
+                f"Limpieza de cerradas:  {pruned_n} carpetas borradas "
+                f"({_format_bytes(freed_b)} liberados)."
+            )
 
     return 0 if summary.filings_failed == 0 else 2
 

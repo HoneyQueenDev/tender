@@ -118,12 +118,14 @@ class FilingDownloader:
         include_full_txt: bool = False,
         overwrite: bool = False,
         detect_odd_lot: bool = False,
+        skip_accessions: set[str] | None = None,
     ) -> None:
         self.output_dir = output_dir
         self.extensions = _normalize_extensions(extensions)
         self.include_full_txt = include_full_txt
         self.overwrite = overwrite
         self.detect_odd_lot = detect_odd_lot
+        self.skip_accessions = skip_accessions or set()
 
     def _update_odd_lot_detection(
         self, result: FilingDownloadResult, filename: str, content: bytes | str
@@ -167,6 +169,11 @@ class FilingDownloader:
             homepage_url=homepage_url,
             local_dir=filing_dir,
         )
+
+        if not self.overwrite and accession_number in self.skip_accessions:
+            result.total_files = 1
+            result.skipped_files = 1
+            return result
 
         try:
             attachments = list(filing.attachments)

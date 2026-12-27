@@ -7,6 +7,7 @@ import html
 import json
 import logging
 import re
+import shutil
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -239,6 +240,103 @@ def _cluster_cik_campaigns(
     return clusters
 
 
+def load_pruned_accessions(output_dir: Path) -> set[str]:
+    """Load accession numbers whose files were already pruned after closing."""
+    p = output_dir / "pruned_accessions.json"
+    if not p.is_file():
+        return set()
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return {str(x) for x in raw if x}
+    except Exception:
+        pass
+    return set()
+
+
+def _load_closed_archive(output_dir: Path) -> dict[str, dict]:
+    p = output_dir / "closed_archive.json"
+    if not p.is_file():
+        return {}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except Exception:
+        pass
+    return {}
+
+
+def _dir_size_bytes(path: Path) -> int:
+    if not path.is_dir():
+        return 0
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+
+
+def _cleanup_empty_parents(path: Path, stop_at: Path) -> None:
+    cur = path
+    stop_resolved = stop_at.resolve()
+    while cur.resolve() != stop_resolved:
+        try:
+            cur.rmdir()
+        except OSError:
+            break
+        cur = cur.parent
+
+
+def prune_closed_filings(
+    output_dir: Path,
+    summaries: list[OfferSummary],
+    manifest_path: Path,
+) -> tuple[int, int]:
+    """Archive CLOSED offer summaries and delete their raw downloaded filing folders.
+
+    Returns (pruned_filing_folders, bytes_freed).
+    """
+    archive = _load_closed_archive(output_dir)
+    pruned_accs = load_pruned_accessions(output_dir)
+
+    manifest_rows: list[dict[str, str]] = []
+    if manifest_path.is_file():
+        with manifest_path.open("r", encoding="utf-8") as handle:
+            manifest_rows = list(csv.DictReader(handle))
+
+    pruned_folders = 0
+    bytes_freed = 0
+
+    for s in summaries:
+        if s.status != "CLOSED":
+            continue
+        offer_key = f"{s.ticker}_{s.first_sc_to_i_date}" if s.ticker else f"{s.cik}_{s.first_sc_to_i_date}"
+        archive[offer_key] = asdict(s)
+
+        for row in manifest_rows:
+            if row.get("cik", "").zfill(10) != s.cik:
+                continue
+            rdate = row.get("date_filed", "")
+            if s.first_sc_to_i_date and s.latest_filing_date:
+                if not (s.first_sc_to_i_date <= rdate <= s.latest_filing_date):
+                    continue
+            acc = row.get("accession_number", "").strip()
+            if acc:
+                pruned_accs.add(acc)
+            fdir = _resolve_filing_dir(row.get("local_dir", ""), output_dir)
+            if fdir.is_dir():
+                bytes_freed += _dir_size_bytes(fdir)
+                shutil.rmtree(fdir, ignore_errors=True)
+                _cleanup_empty_parents(fdir.parent, output_dir)
+                pruned_folders += 1
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "closed_archive.json").write_text(
+        json.dumps(archive, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    (output_dir / "pruned_accessions.json").write_text(
+        json.dumps(sorted(pruned_accs), indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return (pruned_folders, bytes_freed)
+
+
 def analyze_manifest(
     manifest_path: Path,
     identity: str,
@@ -246,6 +344,7 @@ def analyze_manifest(
     allowed_exchanges: set[str] | None = None,
     fetch_prices: bool = True,
     today: date | None = None,
+    min_year: int | None = None,
 ) -> list[OfferSummary]:
     """Analyze all downloaded filings in manifest.csv and return structured OfferSummary rows."""
     if not manifest_path.is_file():
@@ -253,6 +352,7 @@ def analyze_manifest(
 
     ref_today = today or datetime.now(timezone.utc).date()
     manifest_dir = manifest_path.parent
+    closed_archive = _load_closed_archive(manifest_dir)
 
     with manifest_path.open("r", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -264,6 +364,7 @@ def analyze_manifest(
         by_cik.setdefault(row["cik"].zfill(10), []).append(row)
 
     summaries: list[OfferSummary] = []
+    seen_offer_keys: set[str] = set()
 
     for cik, all_cik_filings in by_cik.items():
         listings = cik_map.get(cik, [])
@@ -287,9 +388,20 @@ def analyze_manifest(
                 ),
                 filings[-1],
             )
-
+            offer_key = (
+                f"{ticker}_{oldest_initial['date_filed']}"
+                if ticker
+                else f"{cik}_{oldest_initial['date_filed']}"
+            )
             newest_dir = _resolve_filing_dir(newest["local_dir"], manifest_dir)
             initial_dir = _resolve_filing_dir(oldest_initial["local_dir"], manifest_dir)
+
+            # If already pruned and archived as CLOSED, reuse archived summary
+            if not newest_dir.is_dir() and not initial_dir.is_dir() and offer_key in closed_archive:
+                archived = closed_archive[offer_key]
+                summaries.append(OfferSummary(**archived))
+                seen_offer_keys.add(offer_key)
+                continue
 
             newest_text = _read_filing_texts(newest_dir)
             initial_text = (
@@ -419,6 +531,17 @@ def analyze_manifest(
                     notes="; ".join(notes_parts),
                 )
             )
+            seen_offer_keys.add(offer_key)
+
+    # Include any archived closed offers within min_year not already in manifest
+    for key, archived in closed_archive.items():
+        if key in seen_offer_keys:
+            continue
+        if min_year is not None:
+            fdate = str(archived.get("first_sc_to_i_date", ""))
+            if len(fdate) >= 4 and fdate[:4].isdigit() and int(fdate[:4]) < min_year:
+                continue
+        summaries.append(OfferSummary(**archived))
 
     # Sort: OPEN first (soonest expiring first), then CLOSED newest first
     summaries.sort(
