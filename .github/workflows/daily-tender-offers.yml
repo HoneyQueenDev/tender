@@ -26,13 +26,23 @@ jobs:
       - name: Ensure Python environment
         shell: bash
         run: |
-          python3 -m venv .venv || python -m venv .venv
-          if [ -f ".venv/bin/pip" ]; then
-            .venv/bin/pip install --upgrade pip
-            .venv/bin/pip install -e .
+          DATA_DIR="/sec-data"
+          if [ ! -d "$DATA_DIR" ] || [ ! -w "$DATA_DIR" ]; then
+            DATA_DIR="$HOME/.sec-tender-offers-data"
+            mkdir -p "$DATA_DIR"
+          fi
+          echo "SEC_DATA_DIR=$DATA_DIR" >> "$GITHUB_ENV"
+
+          VENV_DIR="$DATA_DIR/venv"
+          if [ ! -d "$VENV_DIR" ]; then
+            python3 -m venv "$VENV_DIR" || python -m venv "$VENV_DIR"
+          fi
+          if [ -f "$VENV_DIR/bin/pip" ]; then
+            "$VENV_DIR/bin/pip" install --upgrade pip
+            "$VENV_DIR/bin/pip" install -e .
           else
-            .venv/Scripts/pip.exe install --upgrade pip
-            .venv/Scripts/pip.exe install -e .
+            "$VENV_DIR/Scripts/pip.exe" install --upgrade pip
+            "$VENV_DIR/Scripts/pip.exe" install -e .
           fi
 
       - name: Download new SEC Odd-Lot Tender Offers & rebuild GitHub Pages
@@ -41,12 +51,14 @@ jobs:
           EDGAR_IDENTITY: ${{ secrets.EDGAR_IDENTITY }}
           WEBHOOK_URL: ${{ secrets.TENDER_WEBHOOK_URL }}
         run: |
-          PY=".venv/bin/python"
-          [ -f ".venv/Scripts/python.exe" ] && PY=".venv/Scripts/python.exe"
+          VENV_DIR="$SEC_DATA_DIR/venv"
+          PY="$VENV_DIR/bin/python"
+          [ -f "$VENV_DIR/Scripts/python.exe" ] && PY="$VENV_DIR/Scripts/python.exe"
 
-          # Mantiene los ficheros descargados localmente en el servidor (ignorados por git)
-          # y actualiza docs/data/offers.json para GitHub Pages.
-          ARGS=(watch --days 365 --exchange NYSE Nasdaq -o downloads/live_odd_lot --site-dir docs)
+          DL_DIR="$SEC_DATA_DIR/downloads/live_odd_lot"
+          mkdir -p "$DL_DIR"
+
+          ARGS=(watch --days 365 --exchange NYSE Nasdaq -o "$DL_DIR" --site-dir docs)
           if [ -n "${WEBHOOK_URL:-}" ]; then
             ARGS+=(--webhook-url "$WEBHOOK_URL")
           fi
