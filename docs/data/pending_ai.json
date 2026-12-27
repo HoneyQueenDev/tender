@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27 13:54 UTC",
+  "generated_at": "2026-12-27 14:52 UTC",
   "pending": [
     {
       "offer_key": "GTE_2026-12-18",
@@ -10,7 +10,7 @@
       "start_date": "2026-12-18",
       "expiration_date": "2027-01-19",
       "offer_price_display": "$9.95 – $10.95 (Rango)",
-      "local_dir": "downloads\\2022_2026_odd_lot\\GRAN_TIERRA_ENERGY_INC_0001273441\\2026\\SC_TO-I\\2026-12-18_0001193125-26-503422",
+      "local_dir": "/sec-data/downloads/live_odd_lot/GRAN_TIERRA_ENERGY_INC_0001273441/2026/SC_TO-I/2026-12-18_0001193125-26-503422",
       "sec_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001273441&type=SC+TO&dateb=&owner=include&count=40"
     },
     {
@@ -22,7 +22,7 @@
       "start_date": "2026-06-18",
       "expiration_date": "2027-01-29",
       "offer_price_display": "Unknown",
-      "local_dir": "downloads\\2022_2026_odd_lot\\Priority_Income_Fund,_Inc_0001554625\\2026\\SC_TO-I\\2026-12-18_0001554625-26-000040",
+      "local_dir": "/sec-data/downloads/live_odd_lot/Priority_Income_Fund,_Inc_0001554625/2026/SC_TO-I/2026-12-18_0001554625-26-000040",
       "sec_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001554625&type=SC+TO&dateb=&owner=include&count=40"
     },
     {
@@ -34,7 +34,7 @@
       "start_date": "2026-12-14",
       "expiration_date": "2027-02-18",
       "offer_price_display": "$9.50 – $10.50 (Rango)",
-      "local_dir": "downloads\\2022_2026_odd_lot\\Bark,_Inc_0001819574\\2026\\SC_TO-I_A\\2026-12-16_0001140361-26-048361",
+      "local_dir": "/sec-data/downloads/live_odd_lot/Bark,_Inc_0001819574/2026/SC_TO-I_A/2026-12-16_0001140361-26-048361",
       "sec_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001819574&type=SC+TO&dateb=&owner=include&count=40"
     },
     {
@@ -46,7 +46,7 @@
       "start_date": "2026-11-30",
       "expiration_date": "2027-02-25",
       "offer_price_display": "$2.05 – $2.35 (Rango)",
-      "local_dir": "downloads\\2022_2026_odd_lot\\Seer,_Inc_0001726445\\2026\\SC_TO-I_A\\2026-12-14_0001193125-26-495976",
+      "local_dir": "/sec-data/downloads/live_odd_lot/Seer,_Inc_0001726445/2026/SC_TO-I_A/2026-12-14_0001193125-26-495976",
       "sec_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001726445&type=SC+TO&dateb=&owner=include&count=40"
     }
   ]
