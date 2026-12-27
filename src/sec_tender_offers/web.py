@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -160,7 +161,7 @@ _INDEX_HTML = """<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SEC Tender Offers Odd-Lot Monitor</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=__CSS_HASH__" />
 </head>
 <body>
   <header class="topbar">
@@ -280,7 +281,7 @@ _INDEX_HTML = """<!DOCTYPE html>
     <p>Fuente: SEC EDGAR (<code>SC TO-I</code>, <code>SC TO-I/A</code>, <code>SC TO-T</code>) y Yahoo Finance. Información meramente informativa; verifica siempre el folleto oficial antes de operar.</p>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=__JS_HASH__"></script>
 </body>
 </html>
 """
@@ -927,6 +928,15 @@ init();
 """
 
 
+def render_index_html() -> str:
+    """Render index.html with content-hash cache busting for CSS and JS."""
+    css_hash = hashlib.sha256(_STYLES_CSS.encode("utf-8")).hexdigest()[:8]
+    js_hash = hashlib.sha256(_APP_JS.encode("utf-8")).hexdigest()[:8]
+    return (
+        _INDEX_HTML.replace("__CSS_HASH__", css_hash).replace("__JS_HASH__", js_hash)
+    )
+
+
 def build_static_site(
     summary_csv_path: Path,
     site_dir: Path = DEFAULT_SITE_DIR,
@@ -973,7 +983,7 @@ def build_static_site(
     ]
 
     (site_dir / ".nojekyll").write_text("", encoding="utf-8")
-    (site_dir / "index.html").write_text(_INDEX_HTML, encoding="utf-8")
+    (site_dir / "index.html").write_text(render_index_html(), encoding="utf-8")
     (site_dir / "styles.css").write_text(_STYLES_CSS, encoding="utf-8")
     (site_dir / "app.js").write_text(_APP_JS, encoding="utf-8")
     (data_dir / "offers.json").write_text(
