@@ -58,7 +58,9 @@ jobs:
           DL_DIR="$SEC_DATA_DIR/downloads/live_odd_lot"
           mkdir -p "$DL_DIR"
 
-          ARGS=(watch --days 365 --exchange NYSE Nasdaq -o "$DL_DIR" --site-dir docs)
+          # Mantiene siempre el ano actual + el ano anterior (ej. 2025 y 2026)
+          START_YEAR=$(( $(date -u +%Y) - 1 ))
+          ARGS=(watch --start-year "$START_YEAR" --exchange NYSE Nasdaq -o "$DL_DIR" --site-dir docs)
           if [ -n "${WEBHOOK_URL:-}" ]; then
             ARGS+=(--webhook-url "$WEBHOOK_URL")
           fi

@@ -51,7 +51,7 @@ def _parse_iso_date(value: str) -> date:
 
 def _resolve_date_range(args: argparse.Namespace) -> tuple[date, date]:
     today = datetime.now(timezone.utc).date()
-    if getattr(args, "days", None):
+    if getattr(args, "days", None) and not args.start_date and not args.start_year:
         return today - timedelta(days=int(args.days)), today
 
     if args.start_date:
