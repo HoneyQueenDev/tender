@@ -1,3 +1,25 @@
 {
-  "_comment": "Anade aqui entradas por clave TICKER_YYYY-MM-DD (ej. GTE_2026-12-18) desde tu IA externa. Campos soportados: ai_rating, ai_summary, ai_risks, o cualquier campo de offers.json para sobrescribirlo."
+  "_comment": "Entradas de análisis IA externo indexadas por TICKER_YYYY-MM-DD (ej. GTE_2026-12-18). Ver AI_ANALYZER_GUIDE.md.",
+  "SEER_2026-11-30": {
+    "ai_rating": "Muy Atractiva",
+    "ai_summary": "Subasta holandesa de hasta $40M (~30,3% del capital) en $2.05–$2.35 con prioridad odd-lot (<100 acc.) confirmada, 100% financiada con caja propia y sin mínimo de aceptación. Cotiza por debajo del suelo ($1.95), con poco capital requerido (~$193). Extendida hasta el 25-feb-2027.",
+    "ai_risks": "Plazo largo tras la extensión (~60 días). Verificar si tu bróker cobra comisión fija por tender voluntario, ya que en importes de ~$193 puede reducir mucho el beneficio neto."
+  },
+  "GTE_2026-12-18": {
+    "ai_rating": "Atractiva",
+    "ai_summary": "Subasta holandesa grande de hasta $80M (~20%–22% del capital) en $9.95–$10.95 con prioridad odd-lot (<100 acc.) confirmada. Sin condición de financiación ni mínimo de acciones (caja disponible).",
+    "ai_risks": "Cotiza justo en el mínimo del rango ($9.95): si el precio final cierra en $9.95 el margen bruto sería $0 (riesgo de comisiones), aunque con potencial de hasta +$99 (+10%) si cierra en $10.95."
+  },
+  "BARK_2026-12-14": {
+    "ai_rating": "Atractiva",
+    "ai_summary": "Subasta holandesa de hasta $5M (~6% del capital) en $9.50–$10.50 con prioridad odd-lot (<100 acc.) confirmada. Financiada con caja propia ($19M disponibles) y sin condición de financiación ni mínimo.",
+    "ai_risks": "Oferta relativamente pequeña ($5M), plazo de ~53 días y cotización pegada al suelo ($9.49 vs $9.50): si se adjudica al mínimo apenas cubriría gastos del bróker."
+  },
+  "PRIF-PD_2026-06-18": {
+    "offer_type": "100% NAV",
+    "offer_price_display": "100% NAV (No cotizada)",
+    "ai_rating": "Descartar",
+    "ai_summary": "NO OPERABLE en bolsa: la recompra al 100% del NAV es exclusivamente para acciones comunes no cotizadas (sin mercado público). El ticker PRIF-PD en NYSE corresponde a acciones preferentes no incluidas en la oferta.",
+    "ai_risks": "No comprar PRIF-PD pensando que entra en el tender offer: el folleto confirma que las acciones objeto de la oferta no cotizan en ninguna bolsa."
+  }
 }

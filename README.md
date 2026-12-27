@@ -139,9 +139,13 @@ El proyecto incluye ya el generador estático (`docs/`) y el workflow [`.github/
    python sec_downloader.py build-site downloads\2022_2026_odd_lot --site-dir docs
    ```
 2. **Subir el proyecto a tu repositorio de GitHub** (`.gitignore` excluye `downloads/` y `.env` para que solo suban el código y `docs/`).
-3. **Configurar el secreto en GitHub** (`Settings → Secrets and variables → Actions`):
+3. **Configurar los secretos en GitHub** (`Settings → Secrets and variables → Actions → Repository secrets`):
    - `EDGAR_IDENTITY` = `TuNombre tu.email@dominio.com` *(obligatorio)*
-   - `TENDER_WEBHOOK_URL` = *(opcional, Discord o Slack)*
+   - `TENDER_WEBHOOK_URL` = *(opcional, webhook de Discord o Slack)*
+   - `TELEGRAM_BOT_TOKEN` = *(opcional, token obtenido con `@BotFather` en Telegram)*
+   - `TELEGRAM_CHAT_ID` = *(opcional, tu chat ID de Telegram, ej. usando `@userinfobot`)*
+
+   > Las alertas están deduplicadas: solo avisan cuando aparece una oferta **NUEVA**, cuando se **EXTIENDE** la fecha o cuando faltan **≤ 3 días** para el vencimiento.
 4. **Conectar tu servidor como Self-Hosted Runner** (`Settings → Actions → Runners → New self-hosted runner`).
    *(Si algún día quieres usar los runners gratuitos de GitHub, solo cambia `runs-on: self-hosted` por `runs-on: ubuntu-latest` en el workflow).*
 5. **Activar GitHub Pages** (`Settings → Pages`):

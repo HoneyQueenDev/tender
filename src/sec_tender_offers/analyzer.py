@@ -610,26 +610,206 @@ def write_alert_markdown(summaries: list[OfferSummary], out_path: Path, today: d
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def send_webhook_alert(webhook_url: str, summaries: list[OfferSummary]) -> None:
+def _offer_alert_key(s: OfferSummary) -> str:
+    return f"{s.ticker}_{s.first_sc_to_i_date}" if s.ticker else f"{s.cik}_{s.first_sc_to_i_date}"
+
+
+def _format_offer_price_short(s: OfferSummary) -> str:
+    if s.offer_price_min is not None and s.offer_price_max is not None:
+        if abs(s.offer_price_min - s.offer_price_max) < 1e-6:
+            return f"${s.offer_price_min:.2f} (Fijo)"
+        return f"${s.offer_price_min:.2f}–${s.offer_price_max:.2f}"
+    return s.offer_type or "Por determinar"
+
+
+def collect_alert_events(
+    summaries: list[OfferSummary],
+    state_path: Path | None = None,
+) -> tuple[list[tuple[str, OfferSummary]], dict[str, dict[str, object]]]:
+    """Identify open odd-lot offers worth alerting (NEW, EXTENDED, EXPIRING_SOON)."""
+    prev_state: dict[str, dict[str, object]] = {}
+    if state_path and state_path.is_file():
+        try:
+            loaded = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                prev_state = loaded
+        except Exception:
+            prev_state = {}
+
+    open_offers = [s for s in summaries if s.status == "OPEN" and s.odd_lot_priority == "YES"]
+    next_state: dict[str, dict[str, object]] = dict(prev_state)
+    events: list[tuple[str, OfferSummary]] = []
+
+    for s in open_offers:
+        key = _offer_alert_key(s)
+        exp = s.expiration_date or ""
+        days = s.days_remaining
+        prev = prev_state.get(key)
+
+        if state_path is None:
+            reason = "VENCE PRONTO" if (days is not None and 0 <= days <= 3) else "ACTIVA"
+            events.append((reason, s))
+            continue
+
+        reason: str | None = None
+        if prev is None:
+            reason = "NUEVA"
+        elif exp and str(prev.get("expiration_date") or "") != exp:
+            reason = "EXTENDIDA"
+        elif (
+            days is not None
+            and 0 <= days <= 3
+            and str(prev.get("expiring_soon_sent_for") or "") != exp
+        ):
+            reason = "VENCE PRONTO"
+
+        if reason:
+            events.append((reason, s))
+
+        next_state[key] = {
+            "expiration_date": exp,
+            "expiring_soon_sent_for": (
+                exp
+                if reason == "VENCE PRONTO"
+                else (prev.get("expiring_soon_sent_for", "") if prev else "")
+            ),
+            "last_seen": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        }
+
+    return events, next_state
+
+
+def _save_alert_state(state_path: Path | None, state: dict[str, dict[str, object]]) -> None:
+    if state_path is None:
+        return
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def send_webhook_alert(
+    webhook_url: str,
+    summaries: list[OfferSummary],
+    events: list[tuple[str, OfferSummary]] | None = None,
+) -> int:
     """Send a concise JSON alert to a Discord/Slack-compatible webhook."""
     import urllib.request
 
-    open_offers = [s for s in summaries if s.status == "OPEN" and s.odd_lot_priority == "YES"]
-    if not open_offers:
-        return
-    lines = ["**SEC Odd-Lot Tender Offers Activas:**"]
-    for s in open_offers[:10]:
+    alert_items = events if events is not None else collect_alert_events(summaries)[0]
+    if not alert_items:
+        return 0
+
+    lines = ["**SEC Odd-Lot Tender Offers — Alerta:**"]
+    for reason, s in alert_items[:10]:
+        prof = (
+            f"+${s.profit_99_min:.0f} a +${s.profit_99_max:.0f} ({s.return_pct_min:.1f}%–{s.return_pct_max:.1f}%)"
+            if s.profit_99_min is not None and s.profit_99_max is not None and s.return_pct_max is not None
+            else "Revisar precio/folleto"
+        )
+        cur = f"${s.market_price_current:.2f}" if s.market_price_current is not None else "N/D"
         lines.append(
-            f"• **{s.ticker}** ({s.exchange}) — Expira {s.expiration_date} ({s.days_remaining}d) | "
-            f"Actual ${s.market_price_current} vs Oferta ${s.offer_price_min}-${s.offer_price_max} | "
-            f"99 acc: ${s.profit_99_min} a ${s.profit_99_max}"
+            f"• [{reason}] **{s.ticker}** ({s.exchange}) — Expira {s.expiration_date or 'N/D'} ({s.days_remaining}d) | "
+            f"Actual {cur} vs Oferta {_format_offer_price_short(s)} | 99 acc: {prof}"
         )
     payload = json.dumps({"content": "\n".join(lines), "text": "\n".join(lines)}).encode("utf-8")
     req = urllib.request.Request(
         webhook_url,
         data=payload,
-        headers={"Content-Type": "application/json", "User-Agent": "sec-tender-offers/0.3"},
+        headers={"Content-Type": "application/json", "User-Agent": "sec-tender-offers/0.4"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=15) as resp:
         resp.read()
+    return len(alert_items)
+
+
+def send_telegram_alert(
+    bot_token: str,
+    chat_id: str,
+    summaries: list[OfferSummary],
+    events: list[tuple[str, OfferSummary]] | None = None,
+) -> int:
+    """Send an HTML-formatted alert via the Telegram Bot API."""
+    import html as html_mod
+    import urllib.request
+
+    alert_items = events if events is not None else collect_alert_events(summaries)[0]
+    if not alert_items:
+        return 0
+
+    lines = ["<b>SEC Odd-Lot Tender Offers</b>"]
+    for reason, s in alert_items[:10]:
+        ticker = html_mod.escape(s.ticker or s.cik)
+        ex = html_mod.escape(s.exchange or "")
+        offer_px = html_mod.escape(_format_offer_price_short(s))
+        cur = f"${s.market_price_current:.2f}" if s.market_price_current is not None else "N/D"
+        if s.profit_99_min is not None and s.profit_99_max is not None and s.return_pct_max is not None:
+            prof = (
+                f"+${s.profit_99_min:.0f} a +${s.profit_99_max:.0f} "
+                f"({s.return_pct_min:.1f}%–{s.return_pct_max:.1f}%)"
+            )
+        else:
+            prof = "Sin precio fijo / revisar"
+        yf_url = f"https://finance.yahoo.com/quote/{s.ticker}" if s.ticker else ""
+        ticker_link = f'<a href="{yf_url}">{ticker}</a>' if yf_url else ticker
+        lines.append(
+            f"\n<b>[{html_mod.escape(reason)}] {ticker_link}</b> ({ex})\n"
+            f"• Oferta: {offer_px} | Actual: {cur}\n"
+            f"• Expira: {html_mod.escape(s.expiration_date or 'N/D')} ({s.days_remaining}d)\n"
+            f"• Est. 99 acc.: {html_mod.escape(prof)}"
+        )
+
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = json.dumps(
+        {
+            "chat_id": chat_id,
+            "text": "\n".join(lines),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "sec-tender-offers/0.4"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        resp.read()
+    return len(alert_items)
+
+
+def dispatch_alerts(
+    summaries: list[OfferSummary],
+    webhook_url: str | None = None,
+    telegram_token: str | None = None,
+    telegram_chat_id: str | None = None,
+    state_path: Path | None = None,
+) -> list[str]:
+    """Send deduplicated alerts to configured channels (Discord/Slack webhook and/or Telegram)."""
+    channels_sent: list[str] = []
+    has_webhook = bool(webhook_url and webhook_url.strip())
+    has_telegram = bool(
+        telegram_token and telegram_token.strip() and telegram_chat_id and telegram_chat_id.strip()
+    )
+    if not has_webhook and not has_telegram:
+        return channels_sent
+
+    events, next_state = collect_alert_events(summaries, state_path=state_path)
+    if not events:
+        _save_alert_state(state_path, next_state)
+        return channels_sent
+
+    if has_webhook:
+        send_webhook_alert(webhook_url.strip(), summaries, events=events)  # type: ignore[union-attr]
+        channels_sent.append(f"webhook ({len(events)} ofertas)")
+    if has_telegram:
+        send_telegram_alert(
+            telegram_token.strip(),  # type: ignore[union-attr]
+            telegram_chat_id.strip(),  # type: ignore[union-attr]
+            summaries,
+            events=events,
+        )
+        channels_sent.append(f"telegram ({len(events)} ofertas)")
+
+    _save_alert_state(state_path, next_state)
+    return channels_sent

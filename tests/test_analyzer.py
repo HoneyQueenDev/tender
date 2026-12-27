@@ -150,3 +150,61 @@ def test_prune_closed_filings_deletes_closed_and_keeps_open(tmp_path: Path) -> N
     assert open_dir.is_dir()
     assert load_pruned_accessions(tmp_path) == {"acc-closed"}
     assert (tmp_path / "closed_archive.json").is_file()
+
+
+def test_collect_alert_events_deduplicates_and_detects_extension(tmp_path: Path) -> None:
+    from sec_tender_offers.analyzer import collect_alert_events, _save_alert_state
+
+    state_path = tmp_path / "alert_state.json"
+    open_offer = OfferSummary(
+        company_name="OPEN CO",
+        ticker="OPEN",
+        exchange="NYSE",
+        cik="0000000002",
+        status="OPEN",
+        expiration_date="2027-01-19",
+        days_remaining=20,
+        security_type="Common Stock",
+        offer_type="Fixed Price",
+        offer_price_min=10.0,
+        offer_price_max=10.0,
+        final_repurchase_price=None,
+        odd_lot_priority="YES",
+        market_price_current=9.5,
+        market_price_at_announcement=9.5,
+        capital_99_shares=940.5,
+        profit_99_min=49.5,
+        profit_99_max=49.5,
+        return_pct_min=5.26,
+        return_pct_max=5.26,
+        latest_filing_date="2026-12-18",
+        latest_form="SC TO-I",
+        first_sc_to_i_date="2026-12-18",
+        filing_count=1,
+        alert_flags="OPEN",
+        local_dir="",
+    )
+
+    # First run -> NUEVA
+    events1, state1 = collect_alert_events([open_offer], state_path=state_path)
+    assert [(r, s.ticker) for r, s in events1] == [("NUEVA", "OPEN")]
+    _save_alert_state(state_path, state1)
+
+    # Second run unchanged -> no spam
+    events2, _ = collect_alert_events([open_offer], state_path=state_path)
+    assert events2 == []
+
+    # Extended expiration -> EXTENDIDA
+    open_offer.expiration_date = "2027-02-25"
+    events3, state3 = collect_alert_events([open_offer], state_path=state_path)
+    assert [(r, s.ticker) for r, s in events3] == [("EXTENDIDA", "OPEN")]
+    _save_alert_state(state_path, state3)
+
+    # Expiring within 3 days -> VENCE PRONTO (only once)
+    open_offer.days_remaining = 2
+    events4, state4 = collect_alert_events([open_offer], state_path=state_path)
+    assert [(r, s.ticker) for r, s in events4] == [("VENCE PRONTO", "OPEN")]
+    _save_alert_state(state_path, state4)
+
+    events5, _ = collect_alert_events([open_offer], state_path=state_path)
+    assert events5 == []

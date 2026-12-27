@@ -57,11 +57,128 @@ def _load_ai_overrides(overrides_path: Path) -> dict[str, dict[str, object]]:
     return {}
 
 
+def _load_historical_archive(archive_path: Path | None) -> list[dict[str, object]]:
+    if archive_path is None or not archive_path.is_file():
+        return []
+    try:
+        raw = json.loads(archive_path.read_text(encoding="utf-8"))
+        items = raw.get("offers", []) if isinstance(raw, dict) else raw
+        if isinstance(items, list):
+            return [dict(item) for item in items if isinstance(item, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def _row_to_offer_obj(row: dict[str, str]) -> dict[str, object]:
+    p_min = _parse_float(row.get("offer_price_min"))
+    p_max = _parse_float(row.get("offer_price_max"))
+    final_px = _parse_float(row.get("final_repurchase_price"))
+    mkt_cur = _parse_float(row.get("market_price_current"))
+    mkt_ann = _parse_float(row.get("market_price_at_announcement"))
+    cap_99 = _parse_float(row.get("capital_99_shares"))
+    prof_min = _parse_float(row.get("profit_99_min"))
+    prof_max = _parse_float(row.get("profit_99_max"))
+    ret_min = _parse_float(row.get("return_pct_min"))
+    ret_max = _parse_float(row.get("return_pct_max"))
+    days_rem = _parse_int(row.get("days_remaining"))
+
+    offer_type = (row.get("offer_type") or "").strip()
+    ticker = (row.get("ticker") or "").strip()
+    start_date = (row.get("first_sc_to_i_date") or "").strip()
+    cik = (row.get("cik") or "").strip().zfill(10)
+    offer_key = f"{ticker}_{start_date}" if ticker else f"{cik}_{start_date}"
+    sec_url = (
+        f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany"
+        f"&CIK={cik}&type=SC+TO&dateb=&owner=include&count=40"
+    )
+
+    return {
+        "offer_key": offer_key,
+        "company_name": (row.get("company_name") or "").strip(),
+        "ticker": ticker,
+        "exchange": (row.get("exchange") or "").strip(),
+        "cik": cik,
+        "status": (row.get("status") or "UNKNOWN").strip(),
+        "start_date": start_date,
+        "expiration_date": (row.get("expiration_date") or "").strip(),
+        "days_remaining": days_rem,
+        "security_type": (row.get("security_type") or "").strip(),
+        "offer_type": offer_type,
+        "offer_price_display": _format_offer_price(offer_type, p_min, p_max),
+        "offer_price_min": p_min,
+        "offer_price_max": p_max,
+        "final_repurchase_price": final_px,
+        "odd_lot_priority": (row.get("odd_lot_priority") or "").strip(),
+        "market_price_current": mkt_cur,
+        "market_price_at_announcement": mkt_ann,
+        "capital_99_shares": cap_99,
+        "profit_99_min": prof_min,
+        "profit_99_max": prof_max,
+        "return_pct_min": ret_min,
+        "return_pct_max": ret_max,
+        "latest_filing_date": (row.get("latest_filing_date") or "").strip(),
+        "latest_form": (row.get("latest_form") or "").strip(),
+        "alert_flags": (row.get("alert_flags") or "").strip(),
+        "notes": (row.get("notes") or "").strip(),
+        "local_dir": (row.get("local_dir") or "").strip(),
+        "sec_url": sec_url,
+        "ai_analyzed": False,
+        "ai_rating": "",
+        "ai_summary": "",
+        "ai_risks": "",
+    }
+
+
+def export_historical_archive(
+    summary_csv_path: Path,
+    archive_path: Path,
+    max_year: int,
+) -> int:
+    """Export closed offers up to max_year (inclusive) into a lightweight JSON archive without local paths."""
+    archived: list[dict[str, object]] = []
+    with summary_csv_path.open("r", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            offer = _row_to_offer_obj(row)
+            if offer["status"] != "CLOSED":
+                continue
+            ref_date = str(
+                offer.get("expiration_date")
+                or offer.get("latest_filing_date")
+                or offer.get("start_date")
+                or ""
+            )
+            if len(ref_date) < 4 or not ref_date[:4].isdigit():
+                continue
+            if int(ref_date[:4]) > max_year:
+                continue
+            offer["local_dir"] = ""
+            archived.append(offer)
+
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    archive_path.write_text(
+        json.dumps(
+            {
+                "_comment": (
+                    f"Archivo histórico de ofertas cerradas hasta {max_year} "
+                    "para mantener el resumen de 5 años en GitHub Pages sin almacenar ficheros crudos en disco."
+                ),
+                "offers": archived,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    return len(archived)
+
+
 def build_offers_payload(
     summary_csv_path: Path,
     overrides_path: Path | None = None,
+    archive_path: Path | None = None,
 ) -> dict[str, object]:
-    """Read ofertas_resumen.csv, merge optional ai_overrides.json, and return JSON payload."""
+    """Read ofertas_resumen.csv, merge historical_archive.json and ai_overrides.json, and return JSON payload."""
     if not summary_csv_path.is_file():
         raise FileNotFoundError(
             f"No se encontro {summary_csv_path}. Ejecuta antes 'analyze' o 'watch'."
@@ -69,71 +186,40 @@ def build_offers_payload(
 
     overrides = _load_ai_overrides(overrides_path) if overrides_path else {}
     offers: list[dict[str, object]] = []
+    seen_keys: set[str] = set()
+
     with summary_csv_path.open("r", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            p_min = _parse_float(row.get("offer_price_min"))
-            p_max = _parse_float(row.get("offer_price_max"))
-            final_px = _parse_float(row.get("final_repurchase_price"))
-            mkt_cur = _parse_float(row.get("market_price_current"))
-            mkt_ann = _parse_float(row.get("market_price_at_announcement"))
-            prof_min = _parse_float(row.get("profit_99_min"))
-            prof_max = _parse_float(row.get("profit_99_max"))
-            ret_min = _parse_float(row.get("return_pct_min"))
-            ret_max = _parse_float(row.get("return_pct_max"))
-            days_rem = _parse_int(row.get("days_remaining"))
-
-            offer_type = (row.get("offer_type") or "").strip()
-            ticker = (row.get("ticker") or "").strip()
-            start_date = (row.get("first_sc_to_i_date") or "").strip()
-            cik = (row.get("cik") or "").strip().zfill(10)
-            offer_key = f"{ticker}_{start_date}" if ticker else f"{cik}_{start_date}"
-            sec_url = (
-                f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany"
-                f"&CIK={cik}&type=SC+TO&dateb=&owner=include&count=40"
-            )
-
-            offer_obj: dict[str, object] = {
-                "offer_key": offer_key,
-                "company_name": (row.get("company_name") or "").strip(),
-                "ticker": ticker,
-                "exchange": (row.get("exchange") or "").strip(),
-                "cik": cik,
-                "status": (row.get("status") or "UNKNOWN").strip(),
-                "start_date": start_date,
-                "expiration_date": (row.get("expiration_date") or "").strip(),
-                "days_remaining": days_rem,
-                "security_type": (row.get("security_type") or "").strip(),
-                "offer_type": offer_type,
-                "offer_price_display": _format_offer_price(offer_type, p_min, p_max),
-                "offer_price_min": p_min,
-                "offer_price_max": p_max,
-                "final_repurchase_price": final_px,
-                "odd_lot_priority": (row.get("odd_lot_priority") or "").strip(),
-                "market_price_current": mkt_cur,
-                "market_price_at_announcement": mkt_ann,
-                "profit_99_min": prof_min,
-                "profit_99_max": prof_max,
-                "return_pct_min": ret_min,
-                "return_pct_max": ret_max,
-                "latest_filing_date": (row.get("latest_filing_date") or "").strip(),
-                "latest_form": (row.get("latest_form") or "").strip(),
-                "alert_flags": (row.get("alert_flags") or "").strip(),
-                "notes": (row.get("notes") or "").strip(),
-                "local_dir": (row.get("local_dir") or "").strip(),
-                "sec_url": sec_url,
-                "ai_analyzed": False,
-                "ai_rating": "",
-                "ai_summary": "",
-                "ai_risks": "",
-            }
-
-            # Merge external AI overrides/enrichments by offer_key or cik_startDate
-            ai_patch = overrides.get(offer_key) or overrides.get(f"{cik}_{start_date}")
-            if ai_patch:
-                offer_obj.update(ai_patch)
-                offer_obj["ai_analyzed"] = True
-
+            offer_obj = _row_to_offer_obj(row)
+            offer_key = str(offer_obj["offer_key"])
+            cik_key = f"{offer_obj['cik']}_{offer_obj['start_date']}"
+            seen_keys.add(offer_key)
+            seen_keys.add(cik_key)
             offers.append(offer_obj)
+
+    for archived in _load_historical_archive(archive_path):
+        a_key = str(archived.get("offer_key") or "")
+        a_cik_key = f"{str(archived.get('cik') or '').zfill(10)}_{archived.get('start_date') or ''}"
+        if (a_key and a_key in seen_keys) or (a_cik_key and a_cik_key in seen_keys):
+            continue
+        archived.setdefault("capital_99_shares", None)
+        archived.setdefault("ai_analyzed", False)
+        archived.setdefault("ai_rating", "")
+        archived.setdefault("ai_summary", "")
+        archived.setdefault("ai_risks", "")
+        archived["local_dir"] = ""
+        if a_key:
+            seen_keys.add(a_key)
+        seen_keys.add(a_cik_key)
+        offers.append(archived)
+
+    for offer_obj in offers:
+        offer_key = str(offer_obj.get("offer_key") or "")
+        cik_key = f"{offer_obj.get('cik')}_{offer_obj.get('start_date')}"
+        ai_patch = overrides.get(offer_key) or overrides.get(cik_key)
+        if ai_patch:
+            offer_obj.update(ai_patch)
+            offer_obj["ai_analyzed"] = True
 
     open_count = sum(1 for o in offers if o["status"] == "OPEN")
     open_odd_lot = sum(
@@ -206,6 +292,13 @@ _INDEX_HTML = """<!DOCTYPE html>
           <input type="checkbox" id="onlyOddLot" checked />
           Solo prioridad Odd-Lot
         </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="hideSpecial" />
+          Solo efectivo (ocultar NAV / Canjes)
+        </label>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
         <select id="exchangeFilter" aria-label="Filtrar por bolsa">
           <option value="ALL">Todas las bolsas</option>
           <option value="NYSE">NYSE</option>
@@ -224,15 +317,15 @@ _INDEX_HTML = """<!DOCTYPE html>
       <table id="offersTable">
         <thead>
           <tr>
-            <th>Estado</th>
-            <th>Acción / Empresa</th>
-            <th>Símbolo</th>
-            <th>Bolsa</th>
-            <th>Inicio</th>
-            <th>Fin / Cierre</th>
+            <th class="sortable" data-sort="status">Estado <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="company_name">Acción / Empresa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="exchange">Bolsa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="start_date">Inicio <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="expiration_date">Fin / Cierre <span class="sort-icon">↕</span></th>
             <th>Precio de la Oferta</th>
             <th>Precio Actual / Cierre Final</th>
-            <th>Est. 99 acc.</th>
+            <th class="sortable" data-sort="profit_99_max">Est. 99 acc. / % <span class="sort-icon">↕</span></th>
             <th>SEC</th>
           </tr>
         </thead>
@@ -257,19 +350,33 @@ _INDEX_HTML = """<!DOCTYPE html>
         </div>
       </div>
 
+      <div class="chart-card" id="profitChartCard">
+        <div class="chart-header">
+          <span class="chart-title">Evolución mensual y beneficio acumulado (99 acc.)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-pos"></span>Mes positivo</span>
+            <span class="legend-item"><span class="dot dot-neg"></span>Mes negativo</span>
+            <span class="legend-item"><span class="dot dot-line"></span>Acumulado</span>
+          </div>
+        </div>
+        <div id="profitChart" class="chart-container"></div>
+      </div>
+
       <div class="table-wrapper">
         <table id="summaryTable">
           <thead>
             <tr>
               <th>Mes / Año</th>
               <th>Operaciones</th>
-              <th>Ganadoras / Perdedoras</th>
+              <th>Gan. / Perd.</th>
               <th>Símbolos</th>
+              <th class="num">Capital (99 acc.)</th>
+              <th class="num">Rentab. %</th>
               <th class="num">Beneficio (99 acc.)</th>
             </tr>
           </thead>
           <tbody id="summaryBody">
-            <tr><td colspan="5" class="empty">Calculando resumen...</td></tr>
+            <tr><td colspan="7" class="empty">Calculando resumen...</td></tr>
           </tbody>
           <tfoot id="summaryFoot"></tfoot>
         </table>
@@ -313,7 +420,7 @@ body {
 }
 
 .container {
-  max-width: 1280px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -419,7 +526,7 @@ h1 {
 .filters {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -427,7 +534,7 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   color: var(--text);
   cursor: pointer;
 }
@@ -437,12 +544,12 @@ select, input[type="search"] {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 0.9rem;
+  padding: 7px 11px;
+  font-size: 0.88rem;
 }
 
 input[type="search"] {
-  min-width: 260px;
+  min-width: 220px;
 }
 
 .table-wrapper {
@@ -455,7 +562,7 @@ input[type="search"] {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 th, td {
@@ -468,9 +575,30 @@ th, td {
 th {
   background: var(--surface-alt);
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  user-select: none;
+}
+
+th.sortable {
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+th.sortable:hover, th.sortable.sorted {
+  color: var(--text);
+}
+
+.sort-icon {
+  opacity: 0.45;
+  margin-left: 3px;
+  font-size: 0.72rem;
+}
+
+th.sortable.sorted .sort-icon {
+  opacity: 1;
+  color: var(--accent);
 }
 
 tbody tr:hover {
@@ -479,7 +607,8 @@ tbody tr:hover {
 
 .company-cell {
   white-space: normal;
-  min-width: 200px;
+  min-width: 220px;
+  max-width: 360px;
 }
 
 .company-name {
@@ -488,7 +617,7 @@ tbody tr:hover {
 }
 
 .company-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--muted);
 }
 
@@ -497,7 +626,7 @@ tbody tr:hover {
   background: rgba(56, 189, 248, 0.14);
   color: var(--accent);
   font-weight: 700;
-  padding: 3px 9px;
+  padding: 3px 8px;
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-decoration: none;
@@ -509,18 +638,40 @@ a.ticker-pill:hover {
   text-decoration: underline;
 }
 
+.ticker-chip {
+  display: inline-block;
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin: 2px 4px 2px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticker-chip:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
+
 .badge {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  vertical-align: middle;
 }
 
 .badge-open { background: var(--green-bg); color: var(--green); }
 .badge-soon { background: var(--amber-bg); color: var(--amber); }
 .badge-closed { background: var(--surface-alt); color: var(--muted); }
+.badge-warn { background: var(--amber-bg); color: var(--amber); margin-left: 6px; }
 .badge-ai { background: rgba(168, 85, 247, 0.18); color: #c084fc; margin-left: 6px; }
+.badge-ai-good { background: var(--green-bg); color: var(--green); margin-left: 6px; }
+.badge-ai-danger { background: var(--red-bg); color: var(--red); margin-left: 6px; }
 
 .ai-box {
   margin-top: 6px;
@@ -528,8 +679,14 @@ a.ticker-pill:hover {
   background: rgba(168, 85, 247, 0.08);
   border-left: 2px solid #a855f7;
   border-radius: 4px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #e5e7eb;
+  line-height: 1.4;
+}
+
+.ai-box.ai-box-danger {
+  background: rgba(239, 68, 68, 0.09);
+  border-left-color: var(--red);
 }
 
 .pos { color: var(--green); font-weight: 600; }
@@ -547,7 +704,7 @@ a.sec-link:hover { text-decoration: underline; }
 .empty {
   text-align: center;
   color: var(--muted);
-  padding: 36px 16px;
+  padding: 32px 16px;
 }
 
 .summary-section {
@@ -585,15 +742,71 @@ a.sec-link:hover { text-decoration: underline; }
   font-weight: 700;
 }
 
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.chart-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.dot-pos { background: var(--green); }
+.dot-neg { background: var(--red); }
+.dot-line { background: var(--accent); height: 3px; width: 12px; border-radius: 2px; }
+
+.chart-container {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.chart-container svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .num {
   text-align: right;
 }
 
 .tickers-cell {
   white-space: normal;
-  color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.82rem;
+  min-width: 150px;
 }
 
 tr.year-subtotal td {
@@ -605,7 +818,7 @@ tr.year-subtotal td {
 tfoot tr.grand-total td {
   background: var(--surface-alt);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.93rem;
   border-top: 2px solid var(--border);
   border-bottom: none;
 }
@@ -619,10 +832,117 @@ tfoot tr.grand-total td {
 
 _APP_JS = """let allOffers = [];
 let activeStatus = "OPEN";
+let sortField = null;
+let sortDir = "asc";
+
+const MONTH_NAMES_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+const MONTH_SHORT_ES = [
+  "Ene", "Feb", "Mar", "Abr", "May", "Jun",
+  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
+];
+
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function fmtMoney(val) {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
   return `$${Number(val).toFixed(2)}`;
+}
+
+function fmtCapital(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
+  return `$${Math.round(Number(val)).toLocaleString("en-US")}`;
+}
+
+function fmtSignedMoney(val) {
+  const num = Number(val);
+  const cls = num >= 0 ? "pos" : "neg";
+  const sign = num >= 0 ? "+" : "-";
+  return `<span class="${cls}">${sign}$${Math.abs(num).toFixed(2)}</span>`;
+}
+
+function fmtSignedPct(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) {
+    return '<span class="muted">—</span>';
+  }
+  const num = Number(val);
+  const cls = num >= 0 ? "pos" : "neg";
+  const sign = num >= 0 ? "+" : "";
+  return `<span class="${cls}">${sign}${num.toFixed(1)}%</span>`;
+}
+
+function getOfferYear(o) {
+  const ref = o.expiration_date || o.latest_filing_date || o.start_date || "";
+  return ref.length >= 4 ? ref.slice(0, 4) : "";
+}
+
+function getOfferCapital(o) {
+  if (o.capital_99_shares !== null && o.capital_99_shares !== undefined) {
+    return Number(o.capital_99_shares);
+  }
+  const px = o.status === "OPEN" ? o.market_price_current : o.market_price_at_announcement;
+  if (px !== null && px !== undefined && !Number.isNaN(Number(px))) {
+    return Number(px) * 99;
+  }
+  return null;
+}
+
+function isSpecialNonCash(o) {
+  const ot = (o.offer_type || "").toLowerCase();
+  const st = (o.security_type || "").toLowerCase();
+  return (
+    ot.includes("nav") ||
+    ot.includes("exchange") ||
+    ot === "unknown" ||
+    st.includes("exchange") ||
+    st.includes("preferred")
+  );
+}
+
+function fmtSpecialWarning(o) {
+  const ot = (o.offer_type || "").toLowerCase();
+  const st = (o.security_type || "").toLowerCase();
+  const badges = [];
+  if (ot.includes("nav") || ot === "unknown") {
+    badges.push('<span class="badge badge-warn">Sin precio fijo / NAV</span>');
+  } else if (ot.includes("exchange") || st.includes("exchange")) {
+    badges.push('<span class="badge badge-warn">Canje / Exchange</span>');
+  }
+  if (st.includes("preferred")) {
+    badges.push('<span class="badge badge-warn">Preferente</span>');
+  }
+  return badges.join("");
+}
+
+function fmtAiBadge(o) {
+  if (!o.ai_rating) return "";
+  const r = o.ai_rating.toLowerCase();
+  let cls = "badge-ai";
+  if (r.includes("descart") || r.includes("evitar") || r.includes("no operar")) {
+    cls = "badge-ai-danger";
+  } else if (r.includes("muy atractiva") || r.includes("alta")) {
+    cls = "badge-ai-good";
+  }
+  return `<span class="badge ${cls}">IA: ${escapeHtml(o.ai_rating)}</span>`;
 }
 
 function fmtProfit(o) {
@@ -630,13 +950,32 @@ function fmtProfit(o) {
   const min = Number(o.profit_99_min);
   const max = Number(o.profit_99_max);
   const cls = max >= 0 ? "pos" : "neg";
+  let mainLine;
   if (Math.abs(min - max) < 0.01) {
-    const sign = min >= 0 ? "+" : "";
-    return `<span class="${cls}">${sign}$${min.toFixed(2)}</span>`;
+    const sign = min >= 0 ? "+" : "-";
+    mainLine = `<span class="${cls}">${sign}$${Math.abs(min).toFixed(2)}</span>`;
+  } else {
+    const s1 = min >= 0 ? "+" : "-";
+    const s2 = max >= 0 ? "+" : "-";
+    mainLine = `<span class="${cls}">${s1}$${Math.abs(min).toFixed(0)} a ${s2}$${Math.abs(max).toFixed(0)}</span>`;
   }
-  const s1 = min >= 0 ? "+" : "";
-  const s2 = max >= 0 ? "+" : "";
-  return `<span class="${cls}">${s1}$${min.toFixed(0)} a ${s2}$${max.toFixed(0)}</span>`;
+
+  const subParts = [];
+  if (o.return_pct_min !== null && o.return_pct_max !== null) {
+    const rMin = Number(o.return_pct_min);
+    const rMax = Number(o.return_pct_max);
+    if (Math.abs(rMin - rMax) < 0.05) {
+      subParts.push(`${rMin >= 0 ? "+" : ""}${rMin.toFixed(1)}%`);
+    } else {
+      subParts.push(`${rMin >= 0 ? "+" : ""}${rMin.toFixed(1)}% a ${rMax >= 0 ? "+" : ""}${rMax.toFixed(1)}%`);
+    }
+  }
+  const cap = getOfferCapital(o);
+  if (cap !== null && cap > 0) {
+    subParts.push(`${fmtCapital(cap)} cap.`);
+  }
+  const subLine = subParts.length ? `<br><span class="company-sub">${escapeHtml(subParts.join(" · "))}</span>` : "";
+  return `${mainLine}${subLine}`;
 }
 
 function fmtStatusBadge(o) {
@@ -677,81 +1016,6 @@ function fmtMarketOrFinal(o) {
     : '<span class="muted">—</span>';
 }
 
-function escapeHtml(text) {
-  return String(text || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function renderTable() {
-  const onlyOddLot = document.getElementById("onlyOddLot").checked;
-  const exchange = document.getElementById("exchangeFilter").value;
-  const query = document.getElementById("searchInput").value.trim().toLowerCase();
-
-  const filtered = allOffers.filter((o) => {
-    if (activeStatus !== "ALL" && o.status !== activeStatus) return false;
-    if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
-    if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
-    if (query) {
-      const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type}`.toLowerCase();
-      if (!hay.includes(query)) return false;
-    }
-    return true;
-  });
-
-  const tbody = document.getElementById("offersBody");
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty">No hay ofertas que coincidan con los filtros actuales.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered
-    .map(
-      (o) => `
-      <tr>
-        <td>${fmtStatusBadge(o)}</td>
-        <td class="company-cell">
-          <span class="company-name">${escapeHtml(o.company_name)}${o.ai_rating ? `<span class="badge badge-ai">IA: ${escapeHtml(o.ai_rating)}</span>` : ""}</span>
-          <span class="company-sub">${escapeHtml(o.security_type)}${o.notes ? " · " + escapeHtml(o.notes) : ""}</span>
-          ${o.ai_summary ? `<div class="ai-box">${escapeHtml(o.ai_summary)}${o.ai_risks ? `<br><strong>Riesgos:</strong> ${escapeHtml(o.ai_risks)}` : ""}</div>` : ""}
-        </td>
-        <td>${o.ticker ? `<a class="ticker-pill" href="https://finance.yahoo.com/quote/${encodeURIComponent(o.ticker)}" target="_blank" rel="noopener" title="Ver ${escapeHtml(o.ticker)} en Yahoo Finance">${escapeHtml(o.ticker)} ↗</a>` : '<span class="muted">—</span>'}</td>
-        <td>${escapeHtml(o.exchange || "—")}</td>
-        <td>${escapeHtml(o.start_date || "—")}</td>
-        <td>${fmtExpiration(o)}</td>
-        <td><strong>${escapeHtml(o.offer_price_display)}</strong></td>
-        <td>${fmtMarketOrFinal(o)}</td>
-        <td>${fmtProfit(o)}</td>
-        <td><a class="sec-link" href="${escapeHtml(o.sec_url)}" target="_blank" rel="noopener">EDGAR ↗</a></td>
-      </tr>`
-    )
-    .join("");
-}
-
-const MONTH_NAMES_ES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
-
-function fmtSignedMoney(val) {
-  const num = Number(val);
-  const cls = num >= 0 ? "pos" : "neg";
-  const sign = num >= 0 ? "+" : "-";
-  return `<span class="${cls}">${sign}$${Math.abs(num).toFixed(2)}</span>`;
-}
-
 function fmtYearMonth(ym) {
   const parts = ym.split("-");
   if (parts.length !== 2) return ym;
@@ -761,8 +1025,206 @@ function fmtYearMonth(ym) {
   return `${name} ${year}`;
 }
 
+function fmtShortYearMonth(ym) {
+  const parts = ym.split("-");
+  if (parts.length !== 2) return ym;
+  const monthIdx = Number(parts[1]) - 1;
+  return `${MONTH_SHORT_ES[monthIdx] || parts[1]} ${parts[0].slice(2)}`;
+}
+
+function compareOffers(a, b) {
+  if (!sortField) return 0;
+  const dir = sortDir === "asc" ? 1 : -1;
+  const va = a[sortField];
+  const vb = b[sortField];
+  if (va === null || va === undefined || va === "") return 1;
+  if (vb === null || vb === undefined || vb === "") return -1;
+  if (typeof va === "number" && typeof vb === "number") {
+    return (va - vb) * dir;
+  }
+  return String(va).localeCompare(String(vb)) * dir;
+}
+
+function updateSortHeaders() {
+  document.querySelectorAll("th.sortable").forEach((th) => {
+    const icon = th.querySelector(".sort-icon");
+    if (th.dataset.sort === sortField) {
+      th.classList.add("sorted");
+      if (icon) icon.textContent = sortDir === "asc" ? "▲" : "▼";
+    } else {
+      th.classList.remove("sorted");
+      if (icon) icon.textContent = "↕";
+    }
+  });
+}
+
+function populateYearFilter() {
+  const select = document.getElementById("yearFilter");
+  const years = Array.from(new Set(allOffers.map(getOfferYear).filter(Boolean))).sort((a, b) =>
+    b.localeCompare(a)
+  );
+  select.innerHTML =
+    '<option value="ALL">Todos los años</option>' +
+    years.map((y) => `<option value="${escapeHtml(y)}">${escapeHtml(y)}</option>`).join("");
+}
+
+function renderTable() {
+  const onlyOddLot = document.getElementById("onlyOddLot").checked;
+  const hideSpecial = document.getElementById("hideSpecial").checked;
+  const year = document.getElementById("yearFilter").value;
+  const exchange = document.getElementById("exchangeFilter").value;
+  const query = document.getElementById("searchInput").value.trim().toLowerCase();
+
+  const filtered = allOffers
+    .filter((o) => {
+      if (activeStatus !== "ALL" && o.status !== activeStatus) return false;
+      if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
+      if (hideSpecial && isSpecialNonCash(o)) return false;
+      if (year !== "ALL" && getOfferYear(o) !== year) return false;
+      if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
+      if (query) {
+        const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort(compareOffers);
+
+  const tbody = document.getElementById("offersBody");
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="empty">No hay ofertas que coincidan con los filtros actuales.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((o) => {
+      const dangerAi = (o.ai_rating || "").toLowerCase().includes("descart");
+      return `
+      <tr>
+        <td>${fmtStatusBadge(o)}</td>
+        <td class="company-cell">
+          <span class="company-name">${escapeHtml(o.company_name)}${fmtAiBadge(o)}${fmtSpecialWarning(o)}</span>
+          <span class="company-sub">${escapeHtml(o.security_type)}${o.notes ? " · " + escapeHtml(o.notes) : ""}</span>
+          ${o.ai_summary ? `<div class="ai-box${dangerAi ? " ai-box-danger" : ""}">${escapeHtml(o.ai_summary)}${o.ai_risks ? `<br><strong>Riesgos:</strong> ${escapeHtml(o.ai_risks)}` : ""}</div>` : ""}
+        </td>
+        <td>${o.ticker ? `<a class="ticker-pill" href="https://finance.yahoo.com/quote/${encodeURIComponent(o.ticker)}" target="_blank" rel="noopener" title="Ver ${escapeHtml(o.ticker)} en Yahoo Finance">${escapeHtml(o.ticker)} ↗</a>` : '<span class="muted">—</span>'}</td>
+        <td>${escapeHtml(o.exchange || "—")}</td>
+        <td>${escapeHtml(o.start_date || "—")}</td>
+        <td>${fmtExpiration(o)}</td>
+        <td><strong>${escapeHtml(o.offer_price_display)}</strong></td>
+        <td>${fmtMarketOrFinal(o)}</td>
+        <td>${fmtProfit(o)}</td>
+        <td><a class="sec-link" href="${escapeHtml(o.sec_url)}" target="_blank" rel="noopener">EDGAR ↗</a></td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function renderProfitChart(monthsDesc) {
+  const card = document.getElementById("profitChartCard");
+  const container = document.getElementById("profitChart");
+  if (!monthsDesc.length) {
+    card.style.display = "none";
+    container.innerHTML = "";
+    return;
+  }
+  card.style.display = "block";
+
+  const chrono = monthsDesc.slice().reverse();
+  let running = 0;
+  const points = chrono.map((m) => {
+    running += m.profit;
+    return { ...m, cum: running };
+  });
+
+  const width = Math.max(720, points.length * 46 + 96);
+  const height = 210;
+  const padL = 56;
+  const padR = 24;
+  const padT = 18;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const vals = [0, ...points.map((p) => p.profit), ...points.map((p) => p.cum)];
+  const rawMin = Math.min(...vals);
+  const rawMax = Math.max(...vals);
+  const span = Math.max(50, rawMax - rawMin);
+  const minY = rawMin - span * 0.08;
+  const maxY = rawMax + span * 0.1;
+
+  const yOf = (v) => padT + ((maxY - v) / (maxY - minY)) * plotH;
+  const zeroY = yOf(0);
+  const stepX = plotW / points.length;
+  const barW = Math.max(10, Math.min(28, stepX * 0.56));
+
+  const gridTicks = 4;
+  const gridLines = [];
+  for (let i = 0; i <= gridTicks; i += 1) {
+    const v = minY + ((maxY - minY) * i) / gridTicks;
+    const y = yOf(v);
+    gridLines.push(
+      `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" stroke="#263248" stroke-dasharray="3 3" stroke-width="1" />` +
+      `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9ca3af" font-size="10">$${Math.round(v)}</text>`
+    );
+  }
+
+  const bars = [];
+  const lineCoords = [];
+  const dots = [];
+  const labels = [];
+
+  points.forEach((p, idx) => {
+    const cx = padL + stepX * idx + stepX / 2;
+    const yVal = yOf(p.profit);
+    const barTop = Math.min(zeroY, yVal);
+    const barH = Math.max(2, Math.abs(zeroY - yVal));
+    const fill = p.profit >= 0 ? "#22c55e" : "#ef4444";
+    const tip = `${fmtYearMonth(p.ym)} | Mes: ${p.profit >= 0 ? "+" : "-"}$${Math.abs(p.profit).toFixed(2)} | Acum: ${p.cum >= 0 ? "+" : "-"}$${Math.abs(p.cum).toFixed(2)} (${p.tickers.join(", ")})`;
+
+    bars.push(
+      `<rect x="${(cx - barW / 2).toFixed(1)}" y="${barTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="0.82"><title>${escapeHtml(tip)}</title></rect>`
+    );
+
+    const cy = yOf(p.cum);
+    lineCoords.push(`${cx.toFixed(1)},${cy.toFixed(1)}`);
+    dots.push(
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="#38bdf8" stroke="#0b1120" stroke-width="1.2"><title>${escapeHtml(tip)}</title></circle>`
+    );
+
+    if (points.length <= 16 || idx % Math.ceil(points.length / 14) === 0 || idx === points.length - 1) {
+      labels.push(
+        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#9ca3af" font-size="10">${escapeHtml(fmtShortYearMonth(p.ym))}</text>`
+      );
+    }
+  });
+
+  container.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Gráfico mensual y acumulado de beneficios">
+      ${gridLines.join("")}
+      <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${width - padR}" y2="${zeroY.toFixed(1)}" stroke="#4b5563" stroke-width="1.2" />
+      ${bars.join("")}
+      <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="${lineCoords.join(" ")}" />
+      ${dots.join("")}
+      ${labels.join("")}
+    </svg>`;
+}
+
+function jumpToTicker(ticker) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+  const allTab = document.querySelector('.tab[data-status="ALL"]');
+  if (allTab) allTab.classList.add("active");
+  activeStatus = "ALL";
+  document.getElementById("yearFilter").value = "ALL";
+  document.getElementById("searchInput").value = ticker;
+  renderTable();
+  document.getElementById("offersTable").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function renderMonthlySummary() {
   const onlyOddLot = document.getElementById("onlyOddLot").checked;
+  const year = document.getElementById("yearFilter").value;
   const exchange = document.getElementById("exchangeFilter").value;
   const onlyActionable = document.getElementById("onlyActionable").checked;
 
@@ -770,6 +1232,7 @@ function renderMonthlySummary() {
     if (o.status !== "CLOSED") return false;
     if (o.profit_99_min === null || o.profit_99_min === undefined) return false;
     if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
+    if (year !== "ALL" && getOfferYear(o) !== year) return false;
     if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
     if (
       onlyActionable &&
@@ -787,8 +1250,9 @@ function renderMonthlySummary() {
   const totalPill = document.getElementById("summaryTotalPill");
 
   if (!eligible.length) {
+    renderProfitChart([]);
     tbody.innerHTML =
-      '<tr><td colspan="5" class="empty">No hay ofertas cerradas con beneficio calculado para los filtros actuales.</td></tr>';
+      '<tr><td colspan="7" class="empty">No hay ofertas cerradas con beneficio calculado para los filtros actuales.</td></tr>';
     tfoot.innerHTML = "";
     totalPill.innerHTML = "Total: $0.00";
     return;
@@ -799,40 +1263,57 @@ function renderMonthlySummary() {
     const rawDate = o.expiration_date || o.latest_filing_date || o.start_date || "";
     const ym = rawDate.length >= 7 ? rawDate.slice(0, 7) : "Sin fecha";
     if (!byMonth.has(ym)) {
-      byMonth.set(ym, { ym, year: ym.slice(0, 4), count: 0, wins: 0, losses: 0, profit: 0, tickers: [] });
+      byMonth.set(ym, {
+        ym,
+        year: ym.slice(0, 4),
+        count: 0,
+        wins: 0,
+        losses: 0,
+        profit: 0,
+        capital: 0,
+        tickers: [],
+      });
     }
     const bucket = byMonth.get(ym);
     const p = Number(o.profit_99_min);
+    const cap = getOfferCapital(o) || 0;
     bucket.count += 1;
     if (p >= 0) bucket.wins += 1;
     else bucket.losses += 1;
     bucket.profit += p;
+    bucket.capital += cap;
     if (o.ticker) bucket.tickers.push(o.ticker);
   }
 
   const months = Array.from(byMonth.values()).sort((a, b) => b.ym.localeCompare(a.ym));
-  const yearsCount = new Set(months.map((m) => m.year)).size;
+  renderProfitChart(months);
 
+  const yearsCount = new Set(months.map((m) => m.year)).size;
   const rowsHtml = [];
   let grandCount = 0;
   let grandWins = 0;
   let grandLosses = 0;
   let grandProfit = 0;
+  let grandCapital = 0;
 
   let curYear = null;
   let yCount = 0;
   let yWins = 0;
   let yLosses = 0;
   let yProfit = 0;
+  let yCapital = 0;
 
   const flushYearSubtotal = () => {
     if (curYear !== null && yearsCount > 1) {
+      const yRoi = yCapital > 0 ? (yProfit / yCapital) * 100 : null;
       rowsHtml.push(`
         <tr class="year-subtotal">
           <td>Subtotal ${escapeHtml(curYear)}</td>
           <td>${yCount}</td>
           <td><span class="pos">${yWins}</span> / <span class="neg">${yLosses}</span></td>
-          <td class="muted">—</td>
+          <td class="muted">${yCount ? Math.round((yWins / yCount) * 100) : 0}% acierto</td>
+          <td class="num">${fmtCapital(yCapital)}</td>
+          <td class="num">${fmtSignedPct(yRoi)}</td>
           <td class="num">${fmtSignedMoney(yProfit)}</td>
         </tr>`);
     }
@@ -845,29 +1326,43 @@ function renderMonthlySummary() {
       yWins = 0;
       yLosses = 0;
       yProfit = 0;
+      yCapital = 0;
     }
     curYear = m.year;
     yCount += m.count;
     yWins += m.wins;
     yLosses += m.losses;
     yProfit += m.profit;
+    yCapital += m.capital;
 
     grandCount += m.count;
     grandWins += m.wins;
     grandLosses += m.losses;
     grandProfit += m.profit;
+    grandCapital += m.capital;
+
+    const mRoi = m.capital > 0 ? (m.profit / m.capital) * 100 : null;
+    const tickerChips = m.tickers
+      .map(
+        (tk) =>
+          `<button type="button" class="ticker-chip" data-ticker="${escapeHtml(tk)}" title="Ver ${escapeHtml(tk)} en la tabla superior">${escapeHtml(tk)}</button>`
+      )
+      .join("");
 
     rowsHtml.push(`
       <tr>
         <td><strong>${escapeHtml(fmtYearMonth(m.ym))}</strong></td>
         <td>${m.count}</td>
         <td><span class="pos">${m.wins}</span> / <span class="neg">${m.losses}</span></td>
-        <td class="tickers-cell">${escapeHtml(m.tickers.join(", ") || "—")}</td>
+        <td class="tickers-cell">${tickerChips || "—"}</td>
+        <td class="num">${fmtCapital(m.capital)}</td>
+        <td class="num">${fmtSignedPct(mRoi)}</td>
         <td class="num">${fmtSignedMoney(m.profit)}</td>
       </tr>`);
   }
   flushYearSubtotal();
 
+  const grandRoi = grandCapital > 0 ? (grandProfit / grandCapital) * 100 : null;
   tbody.innerHTML = rowsHtml.join("");
   tfoot.innerHTML = `
     <tr class="grand-total">
@@ -875,10 +1370,16 @@ function renderMonthlySummary() {
       <td>${grandCount}</td>
       <td><span class="pos">${grandWins}</span> / <span class="neg">${grandLosses}</span></td>
       <td class="muted">${grandCount ? Math.round((grandWins / grandCount) * 100) : 0}% acierto</td>
+      <td class="num">${fmtCapital(grandCapital)}</td>
+      <td class="num">${fmtSignedPct(grandRoi)}</td>
       <td class="num">${fmtSignedMoney(grandProfit)}</td>
     </tr>`;
 
-  totalPill.innerHTML = `Total: ${fmtSignedMoney(grandProfit)}`;
+  totalPill.innerHTML = `Total: ${fmtSignedMoney(grandProfit)}${grandRoi !== null ? ` <span class="muted">(${grandRoi >= 0 ? "+" : ""}${grandRoi.toFixed(1)}%)</span>` : ""}`;
+
+  tbody.querySelectorAll(".ticker-chip").forEach((btn) => {
+    btn.addEventListener("click", () => jumpToTicker(btn.dataset.ticker));
+  });
 }
 
 async function init() {
@@ -894,13 +1395,14 @@ async function init() {
     document.getElementById("kpiTotal").textContent = payload.stats.total;
 
     allOffers = payload.offers || [];
+    populateYearFilter();
     renderTable();
     renderMonthlySummary();
   } catch (err) {
     document.getElementById("offersBody").innerHTML =
       `<tr><td colspan="10" class="empty">Error cargando data/offers.json: ${escapeHtml(err.message)}</td></tr>`;
     document.getElementById("summaryBody").innerHTML =
-      `<tr><td colspan="5" class="empty">Error cargando resumen.</td></tr>`;
+      `<tr><td colspan="7" class="empty">Error cargando resumen.</td></tr>`;
   }
 }
 
@@ -913,7 +1415,26 @@ document.querySelectorAll(".tab").forEach((btn) => {
   });
 });
 
+document.querySelectorAll("th.sortable").forEach((th) => {
+  th.addEventListener("click", () => {
+    const field = th.dataset.sort;
+    if (sortField === field) {
+      sortDir = sortDir === "asc" ? "desc" : "asc";
+    } else {
+      sortField = field;
+      sortDir = field === "profit_99_max" || field === "start_date" ? "desc" : "asc";
+    }
+    updateSortHeaders();
+    renderTable();
+  });
+});
+
 document.getElementById("onlyOddLot").addEventListener("change", () => {
+  renderTable();
+  renderMonthlySummary();
+});
+document.getElementById("hideSpecial").addEventListener("change", renderTable);
+document.getElementById("yearFilter").addEventListener("change", () => {
   renderTable();
   renderMonthlySummary();
 });
@@ -941,7 +1462,7 @@ def build_static_site(
     summary_csv_path: Path,
     site_dir: Path = DEFAULT_SITE_DIR,
 ) -> Path:
-    """Generate GitHub Pages site under site_dir, preserving ai_overrides.json and emitting pending_ai.json."""
+    """Generate GitHub Pages site under site_dir, preserving ai_overrides.json & historical_archive.json."""
     data_dir = site_dir / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -962,7 +1483,12 @@ def build_static_site(
             encoding="utf-8",
         )
 
-    payload = build_offers_payload(summary_csv_path, overrides_path=overrides_path)
+    archive_path = data_dir / "historical_archive.json"
+    payload = build_offers_payload(
+        summary_csv_path,
+        overrides_path=overrides_path,
+        archive_path=archive_path if archive_path.is_file() else None,
+    )
 
     # Queue of OPEN odd-lot offers not yet analyzed by the external AI
     pending_ai = [

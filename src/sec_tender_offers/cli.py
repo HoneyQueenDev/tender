@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import logging
+import os
 import sys
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -15,9 +16,9 @@ from typing import Any, Sequence
 from .analyzer import (
     OfferSummary,
     analyze_manifest,
+    dispatch_alerts,
     load_pruned_accessions,
     prune_closed_filings,
-    send_webhook_alert,
     write_alert_markdown,
     write_summary_csv,
 )
@@ -320,7 +321,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     watch_parser.add_argument(
         "--webhook-url",
-        help="URL de webhook (Discord/Slack) para enviar alertas cuando haya ofertas abiertas.",
+        help="URL de webhook (Discord/Slack) para enviar alertas cuando haya ofertas nuevas o proximas a vencer.",
+    )
+    watch_parser.add_argument(
+        "--telegram-token",
+        help="Token del bot de Telegram (o variable de entorno TELEGRAM_BOT_TOKEN).",
+    )
+    watch_parser.add_argument(
+        "--telegram-chat-id",
+        help="Chat ID de Telegram destino (o variable de entorno TELEGRAM_CHAT_ID).",
     )
     watch_parser.add_argument(
         "--dry-run",
@@ -626,10 +635,18 @@ def _run_search_and_maybe_download(args: argparse.Namespace) -> int:
             allowed_exchanges=allowed_ex,
             fetch_prices=not getattr(args, "no_prices", False),
         )
-        webhook_url = getattr(args, "webhook_url", None)
-        if webhook_url:
-            send_webhook_alert(webhook_url, summaries)
-            print("Alerta enviada al webhook.")
+        webhook_url = getattr(args, "webhook_url", None) or os.getenv("TENDER_WEBHOOK_URL")
+        telegram_token = getattr(args, "telegram_token", None) or os.getenv("TELEGRAM_BOT_TOKEN")
+        telegram_chat_id = getattr(args, "telegram_chat_id", None) or os.getenv("TELEGRAM_CHAT_ID")
+        sent = dispatch_alerts(
+            summaries=summaries,
+            webhook_url=webhook_url,
+            telegram_token=telegram_token,
+            telegram_chat_id=telegram_chat_id,
+            state_path=args.output_dir / "alert_state.json",
+        )
+        if sent:
+            print(f"Alertas enviadas: {', '.join(sent)}.")
         site_dir = getattr(args, "site_dir", None)
         if site_dir:
             built = build_static_site(

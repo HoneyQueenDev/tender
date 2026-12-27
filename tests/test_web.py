@@ -2,7 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from sec_tender_offers.web import build_static_site
+from sec_tender_offers.web import build_static_site, export_historical_archive
 
 
 def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
@@ -82,11 +82,17 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     index_html = (site_dir / "index.html").read_text(encoding="utf-8")
     app_js = (site_dir / "app.js").read_text(encoding="utf-8")
     assert 'id="summaryTable"' in index_html
+    assert 'id="profitChart"' in index_html
+    assert 'id="yearFilter"' in index_html
     assert "renderMonthlySummary" in app_js
+    assert "renderProfitChart" in app_js
+    assert "styles.css?v=" in index_html
+    assert "app.js?v=" in index_html
 
     payload = json.loads((site_dir / "data" / "offers.json").read_text(encoding="utf-8"))
     assert payload["stats"]["open_odd_lot"] == 1
     assert payload["offers"][0]["ticker"] == "GTE"
+    assert payload["offers"][0]["capital_99_shares"] == 985.05
     assert payload["offers"][0]["offer_price_display"] == "$9.95 – $10.95 (Rango)"
     assert payload["offers"][0]["start_date"] == "2026-12-18"
     assert payload["offers"][0]["expiration_date"] == "2027-01-19"
@@ -115,3 +121,48 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     assert payload2["offers"][0]["expiration_date"] == "2027-01-20"
     pending2 = json.loads((site_dir / "data" / "pending_ai.json").read_text(encoding="utf-8"))
     assert pending2["pending"] == []
+
+    # Verify historical_archive.json merges older closed offers without duplicating live ones
+    (site_dir / "data" / "historical_archive.json").write_text(
+        json.dumps(
+            {
+                "offers": [
+                    {
+                        "offer_key": "BALY_2022-06-24",
+                        "company_name": "Bally's Corp",
+                        "ticker": "BALY",
+                        "exchange": "NYSE",
+                        "cik": "0001747079",
+                        "status": "CLOSED",
+                        "start_date": "2022-06-24",
+                        "expiration_date": "2022-07-22",
+                        "odd_lot_priority": "YES",
+                        "offer_type": "Modified Dutch Auction",
+                        "offer_price_display": "$19.25 – $22.00 (Rango)",
+                        "offer_price_min": 19.25,
+                        "offer_price_max": 22.0,
+                        "final_repurchase_price": 22.0,
+                        "market_price_at_announcement": 17.61,
+                        "capital_99_shares": 1743.39,
+                        "profit_99_min": 434.61,
+                        "profit_99_max": 434.61,
+                        "return_pct_min": 24.93,
+                        "return_pct_max": 24.93,
+                        "sec_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001747079",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    build_static_site(csv_path, site_dir=site_dir)
+    payload3 = json.loads((site_dir / "data" / "offers.json").read_text(encoding="utf-8"))
+    assert payload3["stats"]["total"] == 2
+    assert payload3["stats"]["closed"] == 1
+    assert any(o["offer_key"] == "BALY_2022-06-24" for o in payload3["offers"])
+
+    # Verify export_historical_archive filters closed offers up to max_year and strips local_dir
+    out_arch = tmp_path / "arch.json"
+    count = export_historical_archive(csv_path, out_arch, max_year=2024)
+    assert count == 0
+    assert out_arch.is_file()

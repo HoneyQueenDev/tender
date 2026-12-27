@@ -49,7 +49,9 @@ jobs:
         shell: bash
         env:
           EDGAR_IDENTITY: ${{ secrets.EDGAR_IDENTITY }}
-          WEBHOOK_URL: ${{ secrets.TENDER_WEBHOOK_URL }}
+          TENDER_WEBHOOK_URL: ${{ secrets.TENDER_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           VENV_DIR="$SEC_DATA_DIR/venv"
           PY="$VENV_DIR/bin/python"
@@ -62,8 +64,11 @@ jobs:
           # y borra del servidor los ficheros crudos de ofertas ya cerradas (--prune-closed)
           START_YEAR=$(( $(date -u +%Y) - 1 ))
           ARGS=(watch --start-year "$START_YEAR" --exchange NYSE Nasdaq --prune-closed -o "$DL_DIR" --site-dir docs)
-          if [ -n "${WEBHOOK_URL:-}" ]; then
-            ARGS+=(--webhook-url "$WEBHOOK_URL")
+          if [ -n "${TENDER_WEBHOOK_URL:-}" ]; then
+            ARGS+=(--webhook-url "$TENDER_WEBHOOK_URL")
+          fi
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+            ARGS+=(--telegram-token "$TELEGRAM_BOT_TOKEN" --telegram-chat-id "$TELEGRAM_CHAT_ID")
           fi
           "$PY" sec_downloader.py "${ARGS[@]}"
 

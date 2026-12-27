@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SEC Tender Offers Odd-Lot Monitor</title>
-  <link rel="stylesheet" href="styles.css?v=50179572" />
+  <link rel="stylesheet" href="styles.css?v=7a1e0ab5" />
 </head>
 <body>
   <header class="topbar">
@@ -49,6 +49,13 @@
           <input type="checkbox" id="onlyOddLot" checked />
           Solo prioridad Odd-Lot
         </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="hideSpecial" />
+          Solo efectivo (ocultar NAV / Canjes)
+        </label>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
         <select id="exchangeFilter" aria-label="Filtrar por bolsa">
           <option value="ALL">Todas las bolsas</option>
           <option value="NYSE">NYSE</option>
@@ -67,15 +74,15 @@
       <table id="offersTable">
         <thead>
           <tr>
-            <th>Estado</th>
-            <th>Acción / Empresa</th>
-            <th>Símbolo</th>
-            <th>Bolsa</th>
-            <th>Inicio</th>
-            <th>Fin / Cierre</th>
+            <th class="sortable" data-sort="status">Estado <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="company_name">Acción / Empresa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="exchange">Bolsa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="start_date">Inicio <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="expiration_date">Fin / Cierre <span class="sort-icon">↕</span></th>
             <th>Precio de la Oferta</th>
             <th>Precio Actual / Cierre Final</th>
-            <th>Est. 99 acc.</th>
+            <th class="sortable" data-sort="profit_99_max">Est. 99 acc. / % <span class="sort-icon">↕</span></th>
             <th>SEC</th>
           </tr>
         </thead>
@@ -100,19 +107,33 @@
         </div>
       </div>
 
+      <div class="chart-card" id="profitChartCard">
+        <div class="chart-header">
+          <span class="chart-title">Evolución mensual y beneficio acumulado (99 acc.)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-pos"></span>Mes positivo</span>
+            <span class="legend-item"><span class="dot dot-neg"></span>Mes negativo</span>
+            <span class="legend-item"><span class="dot dot-line"></span>Acumulado</span>
+          </div>
+        </div>
+        <div id="profitChart" class="chart-container"></div>
+      </div>
+
       <div class="table-wrapper">
         <table id="summaryTable">
           <thead>
             <tr>
               <th>Mes / Año</th>
               <th>Operaciones</th>
-              <th>Ganadoras / Perdedoras</th>
+              <th>Gan. / Perd.</th>
               <th>Símbolos</th>
+              <th class="num">Capital (99 acc.)</th>
+              <th class="num">Rentab. %</th>
               <th class="num">Beneficio (99 acc.)</th>
             </tr>
           </thead>
           <tbody id="summaryBody">
-            <tr><td colspan="5" class="empty">Calculando resumen...</td></tr>
+            <tr><td colspan="7" class="empty">Calculando resumen...</td></tr>
           </tbody>
           <tfoot id="summaryFoot"></tfoot>
         </table>
@@ -124,6 +145,6 @@
     <p>Fuente: SEC EDGAR (<code>SC TO-I</code>, <code>SC TO-I/A</code>, <code>SC TO-T</code>) y Yahoo Finance. Información meramente informativa; verifica siempre el folleto oficial antes de operar.</p>
   </footer>
 
-  <script src="app.js?v=c8090f3a"></script>
+  <script src="app.js?v=df0b86ab"></script>
 </body>
 </html>
