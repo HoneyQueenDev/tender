@@ -391,6 +391,7 @@ def fetch_yahoo_split_pricing(
                 }
 
     # Not yet executed (or unconfirmed if stale)
+    eff_d: dt.date | None = None
     eff_passed_long_ago = False
     if effective_date:
         try:
@@ -398,13 +399,22 @@ def fetch_yahoo_split_pricing(
             if (now_d - eff_d).days > 14:
                 eff_passed_long_ago = True
         except ValueError:
-            pass
+            eff_d = None
     status = "UNCONFIRMED" if (age_days > 65 or eff_passed_long_ago) else "UPCOMING"
+
+    # Guard: if effective_date is today or already passed (and Yahoo hasn't posted split metadata yet),
+    # live_price may already be post-split -> never multiply live_price * ratio again.
+    already_at_or_past_split_day = eff_d is not None and eff_d <= now_d
 
     est_post = None
     est_gross = None
     est_ibkr = None
-    if live_price is not None and parsed_ratio is not None and parsed_ratio > 1:
+    if (
+        not already_at_or_past_split_day
+        and live_price is not None
+        and parsed_ratio is not None
+        and parsed_ratio > 1
+    ):
         est_post = round(live_price * parsed_ratio, 4)
         est_gross = round(live_price * (parsed_ratio - 1.0), 2)
         est_ibkr = round(est_gross - IBKR_TIERED_ROUNDTRIP_USD, 2)
@@ -654,8 +664,10 @@ def filter_alertable_reverse_splits(
     events: list[dict[str, object]],
     seen_accessions: set[str] | None = None,
     min_profit_usd: float = 5.0,
+    today: dt.date | None = None,
 ) -> tuple[list[ReverseSplitAlert], set[str]]:
     """Return new UPCOMING reverse split round-up alerts meeting the minimum gross profit threshold."""
+    now_d = today or dt.datetime.now(dt.timezone.utc).date()
     seen = set(seen_accessions or set())
     alerts: list[ReverseSplitAlert] = []
     for ev in events:
@@ -665,6 +677,14 @@ def filter_alertable_reverse_splits(
         if ev.get("status") != "UPCOMING":
             seen.add(adsh)
             continue
+        eff_str = str(ev.get("split_date") or "")
+        if eff_str:
+            try:
+                if dt.date.fromisoformat(eff_str) <= now_d:
+                    seen.add(adsh)
+                    continue
+            except ValueError:
+                pass
         est_gross = ev.get("est_profit_gross")
         if est_gross is None or float(est_gross) < min_profit_usd:
             continue

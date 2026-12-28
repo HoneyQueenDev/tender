@@ -142,11 +142,17 @@ def test_scan_and_filter_alertable_reverse_splits(tmp_path: Path) -> None:
     assert len(brand_new) == 2
 
     alerts, seen = filter_alertable_reverse_splits(
-        payload["events"], seen_accessions=set(), min_profit_usd=5.0  # type: ignore[arg-type]
+        payload["events"], seen_accessions=set(), min_profit_usd=5.0, today=date(2026, 12, 28)  # type: ignore[arg-type]
     )
     assert [a.ticker for a in alerts] == ["ALPH"]
     assert alerts[0].est_profit_gross == 9.5
     assert alerts[0].rounding_level == "BENEFICIAL"
+
+    # Skip alerting once effective_date <= today (already post-split day)
+    alerts_late, _ = filter_alertable_reverse_splits(
+        payload["events"], seen_accessions=set(), min_profit_usd=5.0, today=date(2027, 1, 4)  # type: ignore[arg-type]
+    )
+    assert alerts_late == []
 
     # Deduplicated on second pass
     alerts2, _ = filter_alertable_reverse_splits(
