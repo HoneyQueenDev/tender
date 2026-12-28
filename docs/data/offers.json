@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28 21:07 UTC",
+  "generated_at": "2026-12-28 22:13 UTC",
   "stats": {
     "total": 94,
     "open": 4,
@@ -3246,7 +3246,7 @@
       "offer_price_max": 0.85,
       "final_repurchase_price": null,
       "odd_lot_priority": "TBD",
-      "market_price_current": 0.4965,
+      "market_price_current": 0.4968,
       "market_price_at_announcement": null,
       "capital_99_shares": null,
       "profit_99_min": null,
