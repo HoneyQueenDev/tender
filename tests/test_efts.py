@@ -1,4 +1,18 @@
-from sec_tender_offers.efts import _base_forms_for_efts, analyze_odd_lot_text
+from sec_tender_offers.efts import (
+    ODD_LOT_QUERY,
+    PRE_ANNOUNCE_QUERY,
+    SC_TO_C_PRE_ANNOUNCE_QUERY,
+    _base_forms_for_efts,
+    analyze_odd_lot_text,
+)
+
+
+def test_efts_queries_avoid_unsupported_and_parentheses() -> None:
+    """SEC EFTS silently returns 0 hits when queries contain `AND (...)` groups."""
+    for query in (ODD_LOT_QUERY, PRE_ANNOUNCE_QUERY, SC_TO_C_PRE_ANNOUNCE_QUERY):
+        assert " AND " not in query
+        assert "(" not in query
+        assert ")" not in query
 
 
 def test_base_forms_for_efts_deduplicates_amendments() -> None:

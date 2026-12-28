@@ -18,13 +18,16 @@ logger = logging.getLogger(__name__)
 
 SEC_EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
 ODD_LOT_QUERY = '"odd lot" OR "odd-lot" OR "odd lots" OR "odd-lots"'
+# NOTE: SEC EFTS does not evaluate nested `AND (...)` boolean groups reliably
+# (they silently return 0 hits). Keep EFTS queries as flat `OR`-separated phrases.
 PRE_ANNOUNCE_QUERY = (
     '"modified Dutch auction" OR "Dutch auction tender offer" '
-    'OR "self-tender offer" OR ("issuer tender offer" AND "common stock") '
-    'OR ("tender offer" AND "odd lot")'
+    'OR "self-tender offer" OR "issuer tender offer" '
+    'OR "odd-lot priority" OR "odd lot priority"'
 )
 SC_TO_C_PRE_ANNOUNCE_QUERY = (
-    '"tender offer" AND ("common stock" OR "common shares" OR "ordinary shares" OR "ADSs")'
+    '"common stock" OR "common shares" OR "ordinary shares" '
+    'OR "ADSs" OR "American Depositary Shares"'
 )
 PRE_ANNOUNCE_FORMS: tuple[str, ...] = ("8-K", "SC TO-C")
 
