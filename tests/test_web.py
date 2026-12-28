@@ -85,6 +85,7 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     assert 'id="summaryTable"' in index_html
     assert 'id="profitChart"' in index_html
     assert 'id="yearFilter"' in index_html
+    assert 'id="hideSpecial" checked' in index_html
     assert "renderMonthlySummary" in app_js
     assert "renderProfitChart" in app_js
     assert "ai-detail-toggle" in app_js

@@ -537,7 +537,7 @@ _INDEX_HTML = """<!DOCTYPE html>
           Solo prioridad Odd-Lot
         </label>
         <label class="checkbox-label">
-          <input type="checkbox" id="hideSpecial" />
+          <input type="checkbox" id="hideSpecial" checked />
           Solo efectivo (ocultar NAV / Canjes)
         </label>
         <select id="yearFilter" aria-label="Filtrar por año">
