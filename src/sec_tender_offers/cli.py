@@ -46,6 +46,13 @@ from .reverse_splits import (
     scan_reverse_split_roundups,
     write_reverse_splits_json,
 )
+from .special_situations import (
+    collect_special_situation_alerts,
+    scan_cvr_mergers,
+    scan_insider_buys,
+    scan_spinoffs,
+    write_json_payload,
+)
 from .search import (
     filing_accession,
     filing_cik_str,
@@ -515,6 +522,52 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rs_parser.add_argument("-v", "--verbose", action="store_true", help="Logs detallados.")
 
+    # Subcommand: special-situations (CVR OPAs, CEO/CFO Form 4 30d, Spin-offs Day +7)
+    ss_parser = subparsers.add_parser(
+        "special-situations",
+        help="Escanea OPAs+CVR, Compras CEO/CFO (30d) y Spin-offs (Dia+7) y actualiza sus 3 paginas web.",
+    )
+    ss_parser.add_argument(
+        "--days",
+        type=int,
+        default=14,
+        help="Ventana en dias hacia atras si no se indica --start-date (default: 14).",
+    )
+    ss_parser.add_argument(
+        "--start-date",
+        type=_parse_iso_date,
+        help="Fecha inicial YYYY-MM-DD (ej. 2024-01-01 para backfill de 3 anos).",
+    )
+    ss_parser.add_argument(
+        "--end-date",
+        type=_parse_iso_date,
+        help="Fecha final YYYY-MM-DD (por defecto hoy).",
+    )
+    ss_parser.add_argument(
+        "--exchange",
+        nargs="+",
+        default=["NYSE", "Nasdaq"],
+        help="Bolsas permitidas (default: NYSE Nasdaq).",
+    )
+    ss_parser.add_argument(
+        "--site-dir",
+        type=Path,
+        default=DEFAULT_SITE_DIR,
+        help=f"Carpeta de GitHub Pages (default: {DEFAULT_SITE_DIR}).",
+    )
+    ss_parser.add_argument(
+        "--no-sec-parse",
+        action="store_true",
+        help="Omite la lectura del HTML de OPAs+CVR en SEC EDGAR.",
+    )
+    ss_parser.add_argument(
+        "--identity",
+        "--user-agent",
+        dest="identity",
+        help="Identidad SEC EDGAR (opcional si esta en .env).",
+    )
+    ss_parser.add_argument("-v", "--verbose", action="store_true", help="Logs detallados.")
+
     return parser
 
 
@@ -722,6 +775,65 @@ def _handle_reverse_splits(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_special_situations(args: argparse.Namespace) -> int:
+    identity = resolve_identity(args.identity)
+    listed_by_cik = _resolve_listed_map(identity=identity, exchanges=args.exchange)
+    today = datetime.now(timezone.utc).date()
+    end_date = args.end_date or today
+    start_date = args.start_date or (end_date - timedelta(days=max(1, args.days)))
+    site_dir: Path = args.site_dir
+    data_dir = site_dir / "data"
+
+    cvr_path = data_dir / "cvr_mergers.json"
+    ins_path = data_dir / "insider_buys.json"
+    sp_path = data_dir / "spinoffs.json"
+
+    cvr_payload, cvr_new = scan_cvr_mergers(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        start_date=start_date,
+        end_date=end_date,
+        existing_path=cvr_path,
+        parse_sec_details=not args.no_sec_parse,
+        today=today,
+    )
+    ins_payload, ins_new = scan_insider_buys(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        start_date=start_date,
+        end_date=end_date,
+        existing_path=ins_path,
+        today=today,
+    )
+    sp_payload, sp_new = scan_spinoffs(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        start_date=start_date,
+        end_date=end_date,
+        existing_path=sp_path,
+        today=today,
+    )
+
+    write_reverse_splits_site_assets(site_dir)
+    write_json_payload(cvr_payload, cvr_path)
+    write_json_payload(ins_payload, ins_path)
+    write_json_payload(sp_payload, sp_path)
+
+    print(
+        f"OPAs + CVR:     {cvr_payload['count']} total "
+        f"({cvr_payload['active_count']} activas, {len(cvr_new)} nuevas) -> {cvr_path}"
+    )
+    print(
+        f"Insiders 30d:   {ins_payload['count']} total "
+        f"({ins_payload['active_count']} activas, {len(ins_new)} nuevas) -> {ins_path}"
+    )
+    print(
+        f"Spin-offs +7d:  {sp_payload['count']} total "
+        f"({sp_payload['active_count']} activos, {len(sp_new)} nuevos) -> {sp_path}"
+    )
+    return 0
+
+
 def _handle_intraday(args: argparse.Namespace) -> int:
     identity = resolve_identity(args.identity)
     listed_by_cik = _resolve_listed_map(identity=identity, exchanges=args.exchange)
@@ -732,6 +844,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
     seen_pre = set(state.get("seen_preannouncements") or [])  # type: ignore[arg-type]
     seen_fil = set(state.get("seen_filings") or [])  # type: ignore[arg-type]
     seen_rs = set(state.get("seen_reverse_splits") or [])  # type: ignore[arg-type]
+    seen_ss = set(state.get("seen_special_situations") or [])  # type: ignore[arg-type]
     price_state = dict(state.get("price_alerts") or {})  # type: ignore[arg-type]
 
     new_filings, next_seen_fil = scan_new_intraday_filings(
@@ -803,6 +916,40 @@ def _handle_intraday(args: argparse.Namespace) -> int:
             write_reverse_splits_site_assets(site_dir)
             write_reverse_splits_json(rs_payload, rs_json_path)
 
+    ss_alerts = []
+    next_seen_ss = seen_ss
+    if not getattr(args, "no_reverse_splits", False):
+        today = datetime.now(timezone.utc).date()
+        site_dir = args.site_dir
+        cvr_path = (site_dir / "data" / "cvr_mergers.json") if site_dir else None
+        ins_path = (site_dir / "data" / "insider_buys.json") if site_dir else None
+        sp_path = (site_dir / "data" / "spinoffs.json") if site_dir else None
+        win_start = today - timedelta(days=max(1, args.days))
+
+        cvr_payload, cvr_new = scan_cvr_mergers(
+            identity, listed_by_cik, win_start, today, existing_path=cvr_path, parse_sec_details=True, today=today
+        )
+        ins_payload, ins_new = scan_insider_buys(
+            identity, listed_by_cik, win_start, today, existing_path=ins_path, today=today
+        )
+        sp_payload, sp_new = scan_spinoffs(
+            identity, listed_by_cik, win_start, today, existing_path=sp_path, today=today
+        )
+        ss_alerts, next_seen_ss = collect_special_situation_alerts(
+            cvr_events=cvr_payload.get("events", []),  # type: ignore[arg-type]
+            insider_events=ins_payload.get("events", []),  # type: ignore[arg-type]
+            spinoff_events=sp_payload.get("events", []),  # type: ignore[arg-type]
+            seen_accessions=seen_ss,
+        )
+        if site_dir and (cvr_new or ins_new or sp_new):
+            write_reverse_splits_site_assets(site_dir)
+            if cvr_new and cvr_path:
+                write_json_payload(cvr_payload, cvr_path)
+            if ins_new and ins_path:
+                write_json_payload(ins_payload, ins_path)
+            if sp_new and sp_path:
+                write_json_payload(sp_payload, sp_path)
+
     opportunities = []
     next_price_state = price_state
     if not args.no_prices:
@@ -822,6 +969,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         f"Radar intradia: {len(new_filings)} nuevos filings odd-lot | "
         f"{len(preannouncements)} pre-anuncios 8-K/SC TO-C | "
         f"{len(rs_alerts)} reverse splits round-up | "
+        f"{len(ss_alerts)} situaciones especiales | "
         f"{len(opportunities)} oportunidades de precio."
     )
     for f in new_filings:
@@ -833,6 +981,8 @@ def _handle_intraday(args: argparse.Namespace) -> int:
             f"  [RS]    {rs.ticker} ({rs.exchange}) {rs.ratio_display} ({rs.rounding_level}) "
             f"est. +${rs.est_profit_gross:.2f} bruto / +${rs.est_profit_ibkr:.2f} IBKR"
         )
+    for ss in ss_alerts:
+        print(f"  [{ss.strategy}] {ss.ticker} ({ss.exchange}) {ss.headline} | {ss.detail}")
     for o in opportunities:
         print(
             f"  [PRECIO] {o.ticker}: ${o.live_price:.2f} vs ${o.offer_price_min:.2f}-${o.offer_price_max:.2f} "
@@ -847,6 +997,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         preannouncements=preannouncements,
         opportunities=opportunities,
         reverse_splits=rs_alerts,
+        special_situations=ss_alerts,
         webhook_url=webhook_url,
         telegram_token=telegram_token,
         telegram_chat_id=telegram_chat_id,
@@ -860,6 +1011,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
             "seen_preannouncements": sorted(next_seen_pre),
             "seen_filings": sorted(next_seen_fil),
             "seen_reverse_splits": sorted(next_seen_rs),
+            "seen_special_situations": sorted(next_seen_ss),
             "price_alerts": next_price_state,
         },
     )
@@ -1044,6 +1196,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _handle_build_site(args)
         if args.command == "reverse-splits":
             return _handle_reverse_splits(args)
+        if args.command == "special-situations":
+            return _handle_special_situations(args)
         if args.command == "intraday":
             return _handle_intraday(args)
         return _run_search_and_maybe_download(args)

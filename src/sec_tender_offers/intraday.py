@@ -23,6 +23,7 @@ from .market import ListedSecurity, fetch_yahoo_prices
 
 if TYPE_CHECKING:
     from .reverse_splits import ReverseSplitAlert
+    from .special_situations import SpecialSituationAlert
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ def load_intraday_state(state_path: Path | None) -> dict[str, object]:
         "seen_preannouncements": [],
         "seen_filings": [],
         "seen_reverse_splits": [],
+        "seen_special_situations": [],
         "price_alerts": {},
     }
     if state_path is None or not state_path.is_file():
@@ -89,6 +91,7 @@ def load_intraday_state(state_path: Path | None) -> dict[str, object]:
                 "seen_preannouncements": list(raw.get("seen_preannouncements") or []),
                 "seen_filings": list(raw.get("seen_filings") or []),
                 "seen_reverse_splits": list(raw.get("seen_reverse_splits") or []),
+                "seen_special_situations": list(raw.get("seen_special_situations") or []),
                 "price_alerts": dict(raw.get("price_alerts") or {}),
             }
     except Exception:
@@ -104,6 +107,7 @@ def save_intraday_state(state_path: Path | None, state: dict[str, object]) -> No
         "seen_preannouncements": list(state.get("seen_preannouncements") or [])[-1000:],
         "seen_filings": list(state.get("seen_filings") or [])[-1000:],
         "seen_reverse_splits": list(state.get("seen_reverse_splits") or [])[-1000:],
+        "seen_special_situations": list(state.get("seen_special_situations") or [])[-1000:],
         "price_alerts": dict(state.get("price_alerts") or {}),
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
@@ -395,6 +399,7 @@ def _format_intraday_markdown(
     preannouncements: list[FilingAlert],
     opportunities: list[PriceOpportunity],
     reverse_splits: list[ReverseSplitAlert] | None = None,
+    special_situations: list[SpecialSituationAlert] | None = None,
 ) -> str:
     lines = ["**SEC Monitor — Radar Intradía**"]
     if new_filings:
@@ -431,6 +436,12 @@ def _format_intraday_markdown(
                 f"Efectivo: {rs.effective_date or 'Por confirmar'} | Redondeo: `{rs.rounding_level}` | "
                 f"1 acc {live_s} → {post_s} | Est. {gross_s} bruto / **{net_s} IBKR** | {rs.edgar_url}"
             )
+    if special_situations:
+        lines.append("\n**⚡ Situaciones Especiales (OPAs CVR / Insiders 30d / Spin-offs):**")
+        for ss in special_situations[:8]:
+            lines.append(
+                f"• **{ss.ticker}** ({ss.exchange}) — {ss.headline} | {ss.detail} | {ss.edgar_url}"
+            )
     return "\n".join(lines)
 
 
@@ -439,6 +450,7 @@ def _format_intraday_telegram_html(
     preannouncements: list[FilingAlert],
     opportunities: list[PriceOpportunity],
     reverse_splits: list[ReverseSplitAlert] | None = None,
+    special_situations: list[SpecialSituationAlert] | None = None,
 ) -> str:
     lines = ["<b>SEC Monitor — Radar Intradía</b>"]
     if new_filings:
@@ -491,6 +503,15 @@ def _format_intraday_telegram_html(
                 f"  Efectivo: {html_mod.escape(rs.effective_date or 'Por confirmar')} · "
                 f'<a href="{html_mod.escape(rs.edgar_url)}">Ver 8-K ↗</a>'
             )
+    if special_situations:
+        lines.append("\n<b>⚡ Situaciones Especiales (CVR / Insiders / Spin-offs)</b>")
+        for ss in special_situations[:8]:
+            yf = f"https://finance.yahoo.com/quote/{ss.ticker}"
+            lines.append(
+                f'• <a href="{yf}"><b>{html_mod.escape(ss.ticker)}</b></a> ({html_mod.escape(ss.exchange)}) '
+                f"— <b>{html_mod.escape(ss.headline)}</b>\n"
+                f'  {html_mod.escape(ss.detail)} · <a href="{html_mod.escape(ss.edgar_url)}">Ver SEC ↗</a>'
+            )
     return "\n".join(lines)
 
 
@@ -499,18 +520,20 @@ def dispatch_intraday_alerts(
     preannouncements: list[FilingAlert],
     opportunities: list[PriceOpportunity],
     reverse_splits: list[ReverseSplitAlert] | None = None,
+    special_situations: list[SpecialSituationAlert] | None = None,
     webhook_url: str | None = None,
     telegram_token: str | None = None,
     telegram_chat_id: str | None = None,
 ) -> list[str]:
     """Send intraday alerts to Discord/Slack webhook and/or Telegram without leaking secrets on errors."""
     rs_list = list(reverse_splits or [])
-    if not (new_filings or preannouncements or opportunities or rs_list):
+    ss_list = list(special_situations or [])
+    if not (new_filings or preannouncements or opportunities or rs_list or ss_list):
         return []
 
     sent: list[str] = []
     if webhook_url and webhook_url.strip():
-        msg = _format_intraday_markdown(new_filings, preannouncements, opportunities, rs_list)
+        msg = _format_intraday_markdown(new_filings, preannouncements, opportunities, rs_list, ss_list)
         payload = json.dumps({"content": msg, "text": msg}).encode("utf-8")
         req = urllib.request.Request(
             webhook_url.strip(),
@@ -528,7 +551,7 @@ def dispatch_intraday_alerts(
         sent.append("webhook")
 
     if telegram_token and telegram_token.strip() and telegram_chat_id and telegram_chat_id.strip():
-        html_msg = _format_intraday_telegram_html(new_filings, preannouncements, opportunities, rs_list)
+        html_msg = _format_intraday_telegram_html(new_filings, preannouncements, opportunities, rs_list, ss_list)
         url = f"https://api.telegram.org/bot{telegram_token.strip()}/sendMessage"
         payload = json.dumps(
             {

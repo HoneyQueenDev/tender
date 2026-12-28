@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEC Spin-offs (Regla Día +7) Monitor</title>
+  <link rel="stylesheet" href="styles.css?v=bb9b73a6" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>SEC Spin-offs &mdash; Táctica Día +7 (90d)</h1>
+        <p class="subtitle">Escisiones corporativas esperando 7 días a que terminen las ventas forzadas de ETFs (NYSE &amp; Nasdaq)</p>
+      </div>
+      <div class="topbar-right">
+        <nav class="page-nav" aria-label="Secciones">
+          <a class="nav-link" href="index.html">Tender Offers</a>
+          <a class="nav-link" href="reverse-splits.html">Reverse Splits</a>
+          <a class="nav-link" href="cvr-mergers.html">OPAs + CVR</a>
+          <a class="nav-link" href="insider-buys.html">Insiders 30d</a>
+          <a class="nav-link active" href="spinoffs.html">Spin-offs Día +7</a>
+        </nav>
+        <div class="updated-badge" id="updatedAt">Cargando datos...</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">En Espera Día +7 / Activos</span>
+        <strong class="kpi-value" id="kpiActive">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Cerrados (90d) / % Acierto</span>
+        <strong class="kpi-value" id="kpiClosedWin">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Beneficio ($1,000 / op.)</span>
+        <strong class="kpi-value" id="kpiPnl">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Alpha vs S&amp;P 500 (SPY)</span>
+        <strong class="kpi-value" id="kpiAlpha">-</strong>
+      </article>
+    </section>
+
+    <div class="info-banner">
+      <strong>Regla de Joel Greenblatt (Día +7 &rarr; +90d):</strong> Cuando una empresa grande escinde una filial pequeña, los fondos indexados venden forzosamente durante los primeros días. Este monitor espera al <strong>Día +7</strong> para fijar el precio de entrada y cierra a los <strong>+90 días</strong>. Revisa siempre que la filial escindida no venga sobrecargada de deuda.
+    </div>
+
+    <section class="controls">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-status="OPEN_ANY">Activos / Día +7</button>
+        <button class="tab" data-status="ALL">Todos</button>
+        <button class="tab" data-status="CLOSED_90D">Cerrados (90d)</button>
+      </div>
+
+      <div class="filters">
+        <label class="checkbox-label">
+          <input type="checkbox" id="excludeOutliers" checked />
+          Excluir outliers extremos (&gt;250%)
+        </label>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
+        <select id="exchangeFilter" aria-label="Filtrar por bolsa">
+          <option value="ALL">Todas las bolsas</option>
+          <option value="NYSE">NYSE</option>
+          <option value="Nasdaq">Nasdaq</option>
+        </select>
+        <input type="search" id="searchInput" placeholder="Buscar ticker o empresa..." autocomplete="off" />
+      </div>
+    </section>
+
+    <section class="table-wrapper">
+      <table id="spinoffTable">
+        <thead>
+          <tr>
+            <th>Estado</th>
+            <th class="sortable" data-sort="company_name">Empresa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th>Bolsa</th>
+            <th class="sortable" data-sort="filing_date">Fecha 8-K <span class="sort-icon">↕</span></th>
+            <th>Precio Día 0</th>
+            <th>Entrada (Día +7)</th>
+            <th>Salida (+90d) / Actual</th>
+            <th class="sortable" data-sort="return_pct">Rentab. 90d / Alpha SPY <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="pnl_1000">P&amp;L ($1,000) <span class="sort-icon">↕</span></th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+        <tbody id="spinoffBody">
+          <tr><td colspan="11" class="empty">Cargando spin-offs...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="summary-section">
+      <div class="summary-header">
+        <div>
+          <h2>Evolución mensual y beneficio acumulado (Entrada Día +7 &rarr; +90d, $1,000/op.)</h2>
+          <p class="subtitle">Histórico 2024–2026 (marca/desmarca 'Excluir outliers' para ver el efecto con y sin casos &gt;250%)</p>
+        </div>
+        <div class="summary-controls">
+          <div class="total-pill" id="summaryTotalPill">Total: &mdash;</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">P&amp;L mensual y curva acumulada ($1,000/op.)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-pos"></span>Mes positivo</span>
+            <span class="legend-item"><span class="dot dot-neg"></span>Mes negativo</span>
+            <span class="legend-item"><span class="dot dot-line"></span>Acumulado</span>
+          </div>
+        </div>
+        <div id="profitChart" class="chart-container"></div>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Mes / Año</th>
+              <th>Operaciones</th>
+              <th>Gan. / Perd.</th>
+              <th>Símbolos</th>
+              <th class="num">Alpha vs SPY</th>
+              <th class="num">Beneficio ($1,000/op.)</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+          <tfoot id="summaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Fuente: SEC EDGAR (<code>8-K</code>) y Yahoo Finance. Estrategia táctica sujeta a riesgo de mercado.</p>
+  </footer>
+
+  <script src="spinoffs.js?v=2049b031"></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEC OPAs en Efectivo + CVR Monitor</title>
+  <link rel="stylesheet" href="styles.css?v=bb9b73a6" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>SEC OPAs en Efectivo + CVR &mdash; Monitor</h1>
+        <p class="subtitle">Adquisiciones con suelo en efectivo + Contingent Value Rights (NYSE &amp; Nasdaq)</p>
+      </div>
+      <div class="topbar-right">
+        <nav class="page-nav" aria-label="Secciones">
+          <a class="nav-link" href="index.html">Tender Offers</a>
+          <a class="nav-link" href="reverse-splits.html">Reverse Splits</a>
+          <a class="nav-link active" href="cvr-mergers.html">OPAs + CVR</a>
+          <a class="nav-link" href="insider-buys.html">Insiders 30d</a>
+          <a class="nav-link" href="spinoffs.html">Spin-offs Día +7</a>
+        </nav>
+        <div class="updated-badge" id="updatedAt">Cargando datos...</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">OPAs + CVR Activas</span>
+        <strong class="kpi-value" id="kpiActive">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">CVR Gratis / Bajo Suelo</span>
+        <strong class="kpi-value" id="kpiFreeCvr">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total OPAs CVR (Histórico)</span>
+        <strong class="kpi-value" id="kpiTotal">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Empresas Hito CVR Logrado (8-K)</span>
+        <strong class="kpi-value" id="kpiMilestones">-</strong>
+      </article>
+    </section>
+
+    <div class="info-banner">
+      <strong>Regla de seguridad (Suelo en efectivo):</strong> La ventaja aparece cuando los fondos institucionales venden antes del cierre porque sus estatutos les impiden mantener un CVR no cotizado. Entra <strong>solo cuando el precio de mercado sea &le; al tramo en efectivo garantizado</strong> (<em>CVR Gratis</em>) y con aprobaciones encaminadas: cobras el efectivo al cerrarse la OPA y conservas el CVR sin inmovilizar capital.
+    </div>
+
+    <section class="controls">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-status="ACTIVE">Activas</button>
+        <button class="tab" data-status="ALL">Todas</button>
+        <button class="tab" data-status="CLOSED">Cerradas / Adquiridas</button>
+      </div>
+
+      <div class="filters">
+        <label class="checkbox-label">
+          <input type="checkbox" id="onlyFreeCvr" />
+          Solo CVR Gratis (&le; +$0.05 sobre efectivo)
+        </label>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Buscar empresa o ticker..."
+          autocomplete="off"
+        />
+      </div>
+    </section>
+
+    <section class="table-wrapper">
+      <table id="cvrTable">
+        <thead>
+          <tr>
+            <th>Estado</th>
+            <th class="sortable" data-sort="company_name">Empresa Objetivo <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th>Bolsa / Estado</th>
+            <th class="sortable" data-sort="filing_date">Fecha Filing <span class="sort-icon">↕</span></th>
+            <th>Form</th>
+            <th class="sortable" data-sort="cash_per_share">Efectivo OPA <span class="sort-icon">↕</span></th>
+            <th>CVR Máx.</th>
+            <th>Precio Mercado / Anuncio</th>
+            <th class="sortable" data-sort="implied_cvr_cost">Coste Implícito CVR <span class="sort-icon">↕</span></th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+        <tbody id="cvrBody">
+          <tr><td colspan="11" class="empty">Cargando OPAs + CVR...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="summary-section">
+      <div class="summary-header">
+        <div>
+          <h2>Hitos CVR logrados y pagados recientemente (<code>8-K</code>)</h2>
+          <p class="subtitle">Comunicaciones oficiales en SEC EDGAR confirmando cumplimiento de hitos CVR</p>
+        </div>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha 8-K</th>
+              <th>Empresa / Emisor</th>
+              <th>Símbolo</th>
+              <th>SEC Filing</th>
+            </tr>
+          </thead>
+          <tbody id="milestonesBody">
+            <tr><td colspan="4" class="empty">Cargando hitos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Fuente: SEC EDGAR (<code>SC TO-T</code>, <code>DEFM14A</code>, <code>8-K</code>) y Yahoo Finance. Verifica siempre las condiciones de cierre en el folleto oficial.</p>
+  </footer>
+
+  <script src="cvr-mergers.js?v=90cc2e20"></script>
+</body>
+</html>

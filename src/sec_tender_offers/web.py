@@ -8,6 +8,8 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from .web_pages import write_special_situation_pages
+
 DEFAULT_SITE_DIR = Path("docs")
 
 
@@ -491,8 +493,11 @@ _INDEX_HTML = """<!DOCTYPE html>
       </div>
       <div class="topbar-right">
         <nav class="page-nav" aria-label="Secciones">
-          <a class="nav-link active" href="index.html">Tender Offers (Odd-Lot)</a>
-          <a class="nav-link" href="reverse-splits.html">Reverse Splits (Round-Up)</a>
+          <a class="nav-link active" href="index.html">Tender Offers</a>
+          <a class="nav-link" href="reverse-splits.html">Reverse Splits</a>
+          <a class="nav-link" href="cvr-mergers.html">OPAs + CVR</a>
+          <a class="nav-link" href="insider-buys.html">Insiders 30d</a>
+          <a class="nav-link" href="spinoffs.html">Spin-offs Día +7</a>
         </nav>
         <div class="updated-badge" id="updatedAt">Cargando datos...</div>
       </div>
@@ -704,6 +709,7 @@ h1 {
 
 .page-nav {
   display: inline-flex;
+  flex-wrap: wrap;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1961,8 +1967,11 @@ _REVERSE_SPLITS_HTML = """<!DOCTYPE html>
       </div>
       <div class="topbar-right">
         <nav class="page-nav" aria-label="Secciones">
-          <a class="nav-link" href="index.html">Tender Offers (Odd-Lot)</a>
-          <a class="nav-link active" href="reverse-splits.html">Reverse Splits (Round-Up)</a>
+          <a class="nav-link" href="index.html">Tender Offers</a>
+          <a class="nav-link active" href="reverse-splits.html">Reverse Splits</a>
+          <a class="nav-link" href="cvr-mergers.html">OPAs + CVR</a>
+          <a class="nav-link" href="insider-buys.html">Insiders 30d</a>
+          <a class="nav-link" href="spinoffs.html">Spin-offs Día +7</a>
         </nav>
         <div class="updated-badge" id="updatedAt">Cargando datos...</div>
       </div>
@@ -2632,10 +2641,12 @@ def write_reverse_splits_site_assets(site_dir: Path = DEFAULT_SITE_DIR) -> Path:
             encoding="utf-8",
         )
     (site_dir / "styles.css").write_text(_STYLES_CSS, encoding="utf-8")
+    (site_dir / "index.html").write_text(render_index_html(), encoding="utf-8")
     (site_dir / "reverse-splits.html").write_text(
         render_reverse_splits_html(), encoding="utf-8"
     )
     (site_dir / "reverse-splits.js").write_text(_REVERSE_SPLITS_JS, encoding="utf-8")
+    write_special_situation_pages(site_dir, _STYLES_CSS)
     return site_dir
 
 

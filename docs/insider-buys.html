@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEC Compras CEO/CFO (Ventana 30d) Monitor</title>
+  <link rel="stylesheet" href="styles.css?v=bb9b73a6" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>SEC Compras CEO / CFO &mdash; Táctica 30 Días</h1>
+        <p class="subtitle">Compras en mercado abierto (Form 4) con salida táctica estricta a +30 días (NYSE &amp; Nasdaq)</p>
+      </div>
+      <div class="topbar-right">
+        <nav class="page-nav" aria-label="Secciones">
+          <a class="nav-link" href="index.html">Tender Offers</a>
+          <a class="nav-link" href="reverse-splits.html">Reverse Splits</a>
+          <a class="nav-link" href="cvr-mergers.html">OPAs + CVR</a>
+          <a class="nav-link active" href="insider-buys.html">Insiders 30d</a>
+          <a class="nav-link" href="spinoffs.html">Spin-offs Día +7</a>
+        </nav>
+        <div class="updated-badge" id="updatedAt">Cargando datos...</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">En Ventana Activa (30d)</span>
+        <strong class="kpi-value" id="kpiActive">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Cerradas (30d) / % Acierto</span>
+        <strong class="kpi-value" id="kpiClosedWin">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Beneficio ($1,000 / op.)</span>
+        <strong class="kpi-value" id="kpiPnl">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Alpha vs S&amp;P 500 (SPY)</span>
+        <strong class="kpi-value" id="kpiAlpha">-</strong>
+      </article>
+    </section>
+
+    <div class="info-banner">
+      <strong>Advertencia Táctica (Sin suelo garantizado):</strong> Las compras con dinero propio de CEO/CFO en <code>Form 4</code> generan un rebote medio fuerte durante las primeras <strong>3–4 semanas (+30 días)</strong>, pero en el backtest 2024–2026 mantener a 90 días revierte el beneficio. Tiene alta volatilidad individual: diversificar siempre en importes pequeños.
+    </div>
+
+    <section class="controls">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-status="ACTIVE">En ventana 30d</button>
+        <button class="tab" data-status="ALL">Todas</button>
+        <button class="tab" data-status="CLOSED_30D">Cerradas (30d)</button>
+      </div>
+
+      <div class="filters">
+        <label class="checkbox-label">
+          <input type="checkbox" id="excludeOutliers" />
+          Excluir outliers (&gt;250%)
+        </label>
+        <select id="roleFilter" aria-label="Filtrar por cargo">
+          <option value="ALL">Todos (CEO / CFO / Cluster)</option>
+          <option value="CLUSTER">Solo Clusters (&ge;2 filings)</option>
+          <option value="CFO">CFO</option>
+          <option value="CEO">CEO</option>
+        </select>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
+        <select id="exchangeFilter" aria-label="Filtrar por bolsa">
+          <option value="ALL">Todas las bolsas</option>
+          <option value="NYSE">NYSE</option>
+          <option value="Nasdaq">Nasdaq</option>
+        </select>
+        <input type="search" id="searchInput" placeholder="Buscar ticker o empresa..." autocomplete="off" />
+      </div>
+    </section>
+
+    <section class="table-wrapper">
+      <table id="insiderTable">
+        <thead>
+          <tr>
+            <th>Estado</th>
+            <th class="sortable" data-sort="company_name">Empresa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th>Bolsa</th>
+            <th>Cargo Insider</th>
+            <th class="sortable" data-sort="filing_date">Fecha Form 4 <span class="sort-icon">↕</span></th>
+            <th>Salida (+30d)</th>
+            <th>Precio Entrada</th>
+            <th>Precio Salida / Actual</th>
+            <th class="sortable" data-sort="return_pct">Rentab. 30d / Alpha SPY <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="pnl_1000">P&amp;L ($1,000) <span class="sort-icon">↕</span></th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+        <tbody id="insiderBody">
+          <tr><td colspan="12" class="empty">Cargando compras de CEO/CFO...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="summary-section">
+      <div class="summary-header">
+        <div>
+          <h2>Evolución mensual y beneficio acumulado (Ventana 30 días, $1,000/op.)</h2>
+          <p class="subtitle">Histórico 2024–2026 evaluado desde la fecha pública del Form 4 (sin look-ahead)</p>
+        </div>
+        <div class="summary-controls">
+          <div class="total-pill" id="summaryTotalPill">Total: &mdash;</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">P&amp;L mensual y curva acumulada ($1,000/op.)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-pos"></span>Mes positivo</span>
+            <span class="legend-item"><span class="dot dot-neg"></span>Mes negativo</span>
+            <span class="legend-item"><span class="dot dot-line"></span>Acumulado</span>
+          </div>
+        </div>
+        <div id="profitChart" class="chart-container"></div>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Mes / Año</th>
+              <th>Operaciones</th>
+              <th>Gan. / Perd.</th>
+              <th>Símbolos</th>
+              <th class="num">Alpha vs SPY</th>
+              <th class="num">Beneficio ($1,000/op.)</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+          <tfoot id="summaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Fuente: SEC EDGAR (<code>Form 4</code>) y Yahoo Finance. Estrategia táctica con riesgo de mercado; no constituye asesoramiento financiero.</p>
+  </footer>
+
+  <script src="insider-buys.js?v=50bfaf4c"></script>
+</body>
+</html>

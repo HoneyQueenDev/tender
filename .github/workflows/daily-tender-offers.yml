@@ -77,6 +77,12 @@ jobs:
             --exchange NYSE Nasdaq \
             --site-dir docs
 
+          # Actualiza las 3 paginas adicionales: OPAs+CVR, Insiders 30d y Spin-offs Dia+7
+          PYTHONPATH=src "$PY" sec_downloader.py special-situations \
+            --days 14 \
+            --exchange NYSE Nasdaq \
+            --site-dir docs
+
       - name: Commit & push updated GitHub Pages data
         shell: bash
         run: |
