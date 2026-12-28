@@ -2,6 +2,7 @@ let allOffers = [];
 let activeStatus = "OPEN";
 let sortField = null;
 let sortDir = "asc";
+const expandedOfferKeys = new Set();
 
 const MONTH_NAMES_ES = [
   "Enero",
@@ -274,14 +275,23 @@ function renderTable() {
 
   tbody.innerHTML = filtered
     .map((o) => {
-      const dangerAi = (o.ai_rating || "").toLowerCase().includes("descart");
-      return `
-      <tr>
+      const offerKey = String(o.offer_key || `${o.ticker || o.cik || ""}_${o.start_date || ""}`);
+      const hasAiDetail = Boolean(o.ai_summary || o.ai_risks);
+      const isOpen = hasAiDetail && expandedOfferKeys.has(offerKey);
+      const ratingLower = (o.ai_rating || "").toLowerCase();
+      let detailTone = "";
+      if (ratingLower.includes("descart") || ratingLower.includes("evitar") || ratingLower.includes("no operar")) {
+        detailTone = " ai-detail-danger";
+      } else if (ratingLower.includes("muy atractiva") || ratingLower.includes("alta")) {
+        detailTone = " ai-detail-good";
+      }
+
+      const mainRow = `
+      <tr class="offer-row${hasAiDetail ? " has-detail" : ""}">
         <td>${fmtStatusBadge(o)}</td>
         <td class="company-cell">
           <span class="company-name">${escapeHtml(o.company_name)}${fmtAiBadge(o)}${fmtSpecialWarning(o)}</span>
           <span class="company-sub">${escapeHtml(o.security_type)}${o.notes ? " · " + escapeHtml(o.notes) : ""}</span>
-          ${o.ai_summary ? `<div class="ai-box${dangerAi ? " ai-box-danger" : ""}">${escapeHtml(o.ai_summary)}${o.ai_risks ? `<br><strong>Riesgos:</strong> ${escapeHtml(o.ai_risks)}` : ""}</div>` : ""}
         </td>
         <td>${o.ticker ? `<a class="ticker-pill" href="https://finance.yahoo.com/quote/${encodeURIComponent(o.ticker)}" target="_blank" rel="noopener" title="Ver ${escapeHtml(o.ticker)} en Yahoo Finance">${escapeHtml(o.ticker)} ↗</a>` : '<span class="muted">—</span>'}</td>
         <td>${escapeHtml(o.exchange || "—")}</td>
@@ -292,6 +302,38 @@ function renderTable() {
         <td>${fmtProfit(o)}</td>
         <td><a class="sec-link" href="${escapeHtml(safeHttpsUrl(o.sec_url))}" target="_blank" rel="noopener noreferrer">EDGAR ↗</a></td>
       </tr>`;
+
+      if (!hasAiDetail) return mainRow;
+
+      const tickerHint = o.ticker ? ` (${escapeHtml(o.ticker)})` : "";
+      const summaryBlock = o.ai_summary
+        ? `<div><div class="ai-detail-section-title">Resumen de la oferta</div><p class="ai-detail-text">${escapeHtml(o.ai_summary)}</p></div>`
+        : "";
+      const risksBlock = o.ai_risks
+        ? `<div><div class="ai-detail-section-title risks">Riesgos y condiciones</div><p class="ai-detail-text muted-text">${escapeHtml(o.ai_risks)}</p></div>`
+        : "";
+
+      const detailRow = `
+      <tr class="offer-detail-row">
+        <td colspan="10">
+          <div class="ai-detail-card${detailTone}">
+            <button type="button" class="ai-detail-toggle" data-offer-key="${escapeHtml(offerKey)}" aria-expanded="${isOpen ? "true" : "false"}">
+              <span class="ai-detail-toggle-main">
+                <span class="ai-detail-chevron">${isOpen ? "▾" : "▸"}</span>
+                <span class="ai-detail-title">Más información</span>
+                <span class="ai-detail-hint">· Análisis del folleto y riesgos${tickerHint}</span>
+              </span>
+              <span class="ai-detail-action">${isOpen ? "Ocultar" : "Ver detalle"}</span>
+            </button>
+            <div class="ai-detail-body"${isOpen ? "" : " hidden"}>
+              ${summaryBlock}
+              ${risksBlock}
+            </div>
+          </div>
+        </td>
+      </tr>`;
+
+      return mainRow + detailRow;
     })
     .join("");
 }
@@ -618,6 +660,19 @@ document.getElementById("exchangeFilter").addEventListener("change", () => {
   renderMonthlySummary();
 });
 document.getElementById("searchInput").addEventListener("input", renderTable);
+document.getElementById("offersBody").addEventListener("click", (event) => {
+  const btn = event.target.closest(".ai-detail-toggle");
+  if (!btn) return;
+  const key = btn.dataset.offerKey;
+  if (!key) return;
+  if (expandedOfferKeys.has(key)) {
+    expandedOfferKeys.delete(key);
+  } else {
+    expandedOfferKeys.add(key);
+  }
+  renderTable();
+});
+
 document.getElementById("onlyActionable").addEventListener("change", renderMonthlySummary);
 
 init();

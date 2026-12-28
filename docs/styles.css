@@ -278,20 +278,120 @@ a.ticker-pill:hover {
 .badge-ai-good { background: var(--green-bg); color: var(--green); margin-left: 6px; }
 .badge-ai-danger { background: var(--red-bg); color: var(--red); margin-left: 6px; }
 
-.ai-box {
-  margin-top: 6px;
-  padding: 6px 8px;
-  background: rgba(168, 85, 247, 0.08);
-  border-left: 2px solid #a855f7;
-  border-radius: 4px;
-  font-size: 0.76rem;
-  color: #e5e7eb;
-  line-height: 1.4;
+tr.offer-row.has-detail td {
+  border-bottom: none;
+  padding-bottom: 6px;
 }
 
-.ai-box.ai-box-danger {
-  background: rgba(239, 68, 68, 0.09);
+tr.offer-detail-row:hover {
+  background: transparent;
+}
+
+tr.offer-detail-row td {
+  padding: 0 11px 11px;
+  white-space: normal;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-detail-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  border-left: 3px solid #a855f7;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ai-detail-card.ai-detail-good {
+  border-left-color: var(--green);
+}
+
+.ai-detail-card.ai-detail-danger {
+  background: rgba(239, 68, 68, 0.06);
   border-left-color: var(--red);
+}
+
+.ai-detail-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ai-detail-toggle:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.ai-detail-toggle-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-detail-chevron {
+  color: var(--accent);
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.ai-detail-title {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ai-detail-hint {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.ai-detail-action {
+  color: var(--muted);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.ai-detail-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.ai-detail-body[hidden] {
+  display: none;
+}
+
+.ai-detail-section-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.ai-detail-section-title.risks {
+  color: var(--amber);
+}
+
+.ai-detail-text {
+  margin: 0;
+  color: #e5e7eb;
+}
+
+.ai-detail-text.muted-text {
+  color: #cbd5e1;
 }
 
 .pos { color: var(--green); font-weight: 600; }

@@ -80,12 +80,17 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     assert (site_dir / ".nojekyll").is_file()
 
     index_html = (site_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (site_dir / "styles.css").read_text(encoding="utf-8")
     app_js = (site_dir / "app.js").read_text(encoding="utf-8")
     assert 'id="summaryTable"' in index_html
     assert 'id="profitChart"' in index_html
     assert 'id="yearFilter"' in index_html
     assert "renderMonthlySummary" in app_js
     assert "renderProfitChart" in app_js
+    assert "ai-detail-toggle" in app_js
+    assert "offer-detail-row" in app_js
+    assert "Más información" in app_js
+    assert ".ai-detail-card" in styles_css
     assert "styles.css?v=" in index_html
     assert "app.js?v=" in index_html
 
