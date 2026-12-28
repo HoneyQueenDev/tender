@@ -3,7 +3,7 @@ name: Intraday SEC Tender Offers Radar (30m)
 on:
   schedule:
     # Cada 30 minutos de lunes a viernes en horario de mercado US (13:00-22:00 UTC)
-    - cron: "*/30 13-22 * * 1-5"
+    - cron: "7,37 13-22 * * 1-5"
   workflow_dispatch:
 
 permissions:
