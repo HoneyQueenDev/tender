@@ -27,7 +27,6 @@ logger = logging.getLogger(__name__)
 
 # Flat queries only — SEC EFTS breaks on nested `AND (...)` boolean groups.
 CVR_OPA_QUERY = '"contingent value right" "per share" "in cash"'
-CVR_MILESTONE_ACHIEVED_QUERY = '"contingent value right" "milestone" "achieved"'
 
 INSIDER_CFO_QUERY = '"Chief Financial Officer" "open market purchase"'
 INSIDER_CEO_QUERY = '"Chief Executive Officer" "purchased" "open market"'
@@ -227,11 +226,12 @@ def _fetch_cvr_filing_terms(
 def _name_matches_listing(hit_name: str, listing_name: str) -> bool:
     """Prevent matching an acquirer CIK on SC TO-T when the target was already delisted."""
     if not hit_name or not listing_name:
-        return True
-    w1 = [w for w in re.split(r"[^a-z0-9]+", hit_name.lower()) if len(w) >= 3]
-    w2 = set(re.split(r"[^a-z0-9]+", listing_name.lower()))
+        return False
+    stop = {"the", "inc", "corp", "corporation", "ltd", "plc", "llc", "holdings", "group"}
+    w1 = [w for w in re.split(r"[^a-z0-9]+", hit_name.lower()) if len(w) >= 3 and w not in stop]
+    w2 = {w for w in re.split(r"[^a-z0-9]+", listing_name.lower()) if len(w) >= 3 and w not in stop}
     if not w1 or not w2:
-        return True
+        return False
     return w1[0] in w2
 
 
@@ -244,46 +244,23 @@ def scan_cvr_mergers(
     parse_sec_details: bool = True,
     today: dt.date | None = None,
 ) -> tuple[dict[str, object], list[dict[str, object]]]:
-    """Scan SEC EFTS for Cash + CVR OPAs (SC TO-T / DEFM14A) and 8-K milestone payouts."""
+    """Scan SEC EFTS for Cash + CVR OPAs (SC TO-T / DEFM14A) on target companies."""
     now_d = today or dt.datetime.now(dt.timezone.utc).date()
     existing_by_key: dict[str, dict[str, object]] = {}
-    existing_milestones: dict[str, dict[str, object]] = {}
     if existing_path and existing_path.is_file():
         try:
             raw_ex = json.loads(existing_path.read_text(encoding="utf-8"))
             for ev in raw_ex.get("events", []):
                 if isinstance(ev, dict) and ev.get("event_key"):
                     existing_by_key[str(ev["event_key"])] = dict(ev)
-            for ms in raw_ex.get("milestones_achieved", []):
-                if isinstance(ms, dict) and ms.get("accession_number"):
-                    existing_milestones[str(ms["accession_number"])] = dict(ms)
         except Exception:
             pass
 
     all_hits = {}
-    ms_hits = {}
     for c_start, c_end in _iter_date_chunks(start_date, end_date, chunk_days=365):
         all_hits.update(
             search_efts_filings(identity, CVR_OPA_QUERY, ("SC TO-T", "DEFM14A"), c_start, c_end)
         )
-        ms_hits.update(
-            search_efts_filings(identity, CVR_MILESTONE_ACHIEVED_QUERY, ("8-K",), c_start, c_end)
-        )
-
-    # Record milestone achievement 8-Ks (deduplicated by primary CIK + year)
-    for adsh, h in sorted(ms_hits.items(), key=lambda kv: kv[1].filing_date, reverse=True):
-        if adsh in existing_milestones or not h.ciks:
-            continue
-        primary_cik = h.ciks[0]
-        listing = listed_by_cik.get(primary_cik)
-        existing_milestones[adsh] = {
-            "accession_number": adsh,
-            "filing_date": h.filing_date,
-            "cik": primary_cik,
-            "ticker": listing.ticker if listing else "",
-            "company_name": h.company_name or (listing.name if listing else ""),
-            "sec_url": build_filing_index_url(primary_cik, adsh),
-        }
 
     # Group CVR OPAs by target CIK (first CIK in EFTS hit is Subject Company / Target)
     target_hits: dict[str, tuple[str, str, str, str, ListedSecurity | None]] = {}
@@ -387,20 +364,11 @@ def scan_cvr_mergers(
     )
     ordered = active_list + closed_list
 
-    ms_sorted = sorted(
-        existing_milestones.values(),
-        key=lambda m: str(m.get("filing_date") or ""),
-        reverse=True,
-    )
-    unique_ms_ciks = len({str(m.get("cik")) for m in ms_sorted if m.get("cik")})
-
     payload: dict[str, object] = {
         "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "count": len(ordered),
         "active_count": len(active_list),
         "free_cvr_active_count": sum(1 for e in active_list if e.get("is_free_cvr")),
-        "milestones_achieved_companies": unique_ms_ciks,
-        "milestones_achieved": ms_sorted[:40],
         "events": ordered,
     }
     return payload, brand_new

@@ -7,7 +7,6 @@ from sec_tender_offers.efts import EftsHit
 from sec_tender_offers.intraday import _format_intraday_telegram_html
 from sec_tender_offers.market import ListedSecurity
 from sec_tender_offers.special_situations import (
-    CVR_MILESTONE_ACHIEVED_QUERY,
     CVR_OPA_QUERY,
     INSIDER_BUY_QUERIES,
     SPINOFF_QUERY,
@@ -21,7 +20,7 @@ from sec_tender_offers.web import render_index_html, render_reverse_splits_html,
 
 
 def test_special_situation_efts_queries_avoid_unsupported_syntax() -> None:
-    for q in (CVR_OPA_QUERY, CVR_MILESTONE_ACHIEVED_QUERY, *INSIDER_BUY_QUERIES, SPINOFF_QUERY):
+    for q in (CVR_OPA_QUERY, *INSIDER_BUY_QUERIES, SPINOFF_QUERY):
         assert " AND " not in q
         assert "(" not in q
         assert ")" not in q
@@ -50,18 +49,12 @@ def test_scan_cvr_insiders_spinoffs_and_alerts(tmp_path: Path) -> None:
     cvr_hits = {
         "0001-26-100001": EftsHit("0001-26-100001", "SC TO-T", "2026-12-20", ("0001000001",), "BioTarget Inc.")
     }
-    ms_hits = {
-        "0001-26-999999": EftsHit("0001-26-999999", "8-K", "2026-11-10", ("0009999999",), "PriorBio Corp")
-    }
-
-    def fake_cvr_efts(identity, query, forms, start_date, end_date):
-        return ms_hits if "8-K" in forms else cvr_hits
 
     fake_yahoo_biot = {
         "BIOT": ([(dt.date(2026, 12, 21), 9.95), (dt.date(2026, 12, 28), 9.95)], 9.95),
     }
 
-    with patch("sec_tender_offers.special_situations.search_efts_filings", side_effect=fake_cvr_efts), patch(
+    with patch("sec_tender_offers.special_situations.search_efts_filings", return_value=cvr_hits), patch(
         "sec_tender_offers.special_situations._fetch_cvr_filing_terms", return_value=(10.0, 2.5, "$10.00 in cash plus CVR")
     ), patch("sec_tender_offers.special_situations.prefetch_yahoo_map", return_value=fake_yahoo_biot):
         cvr_payload, _ = scan_cvr_mergers(
@@ -74,7 +67,7 @@ def test_scan_cvr_insiders_spinoffs_and_alerts(tmp_path: Path) -> None:
 
     assert cvr_payload["active_count"] == 1
     assert cvr_payload["free_cvr_active_count"] == 1
-    assert cvr_payload["milestones_achieved_companies"] == 1
+    assert "milestones_achieved" not in cvr_payload
     ev0 = cvr_payload["events"][0]  # type: ignore[index]
     assert ev0["is_free_cvr"] is True
     assert ev0["implied_cvr_cost"] == -0.05

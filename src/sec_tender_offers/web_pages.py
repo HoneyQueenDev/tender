@@ -60,21 +60,17 @@ _CVR_HTML_TEMPLATE = """<!DOCTYPE html>
         <strong class="kpi-value" id="kpiActive">-</strong>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">CVR Gratis / Bajo Suelo</span>
+        <span class="kpi-label">Precio &le; Efectivo + $0.05</span>
         <strong class="kpi-value" id="kpiFreeCvr">-</strong>
       </article>
       <article class="kpi-card">
         <span class="kpi-label">Total OPAs CVR (Histórico)</span>
         <strong class="kpi-value" id="kpiTotal">-</strong>
       </article>
-      <article class="kpi-card">
-        <span class="kpi-label">Empresas Hito CVR Logrado (8-K)</span>
-        <strong class="kpi-value" id="kpiMilestones">-</strong>
-      </article>
     </section>
 
     <div class="info-banner">
-      <strong>Regla de seguridad (Suelo en efectivo):</strong> La ventaja aparece cuando los fondos institucionales venden antes del cierre porque sus estatutos les impiden mantener un CVR no cotizado. Entra <strong>solo cuando el precio de mercado sea &le; al tramo en efectivo garantizado</strong> (<em>CVR Gratis</em>) y con aprobaciones encaminadas: cobras el efectivo al cerrarse la OPA y conservas el CVR sin inmovilizar capital.
+      <strong>Monitor de vigilancia (sin garantía de cierre ni de cobro):</strong> Muestra el efectivo anunciado, el CVR máximo extraído automáticamente y su diferencia frente al precio de mercado. La etiqueta <em>CVR Gratis</em> indica únicamente que <code>precio &le; efectivo + $0.05</code>; si la OPA se cancela la acción puede caer con fuerza, y muchos CVR caducan sin pagar. Verifica siempre el folleto oficial en la SEC.
     </div>
 
     <section class="controls">
@@ -123,34 +119,10 @@ _CVR_HTML_TEMPLATE = """<!DOCTYPE html>
         </tbody>
       </table>
     </section>
-
-    <section class="summary-section">
-      <div class="summary-header">
-        <div>
-          <h2>Hitos CVR logrados y pagados recientemente (<code>8-K</code>)</h2>
-          <p class="subtitle">Comunicaciones oficiales en SEC EDGAR confirmando cumplimiento de hitos CVR</p>
-        </div>
-      </div>
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha 8-K</th>
-              <th>Empresa / Emisor</th>
-              <th>Símbolo</th>
-              <th>SEC Filing</th>
-            </tr>
-          </thead>
-          <tbody id="milestonesBody">
-            <tr><td colspan="4" class="empty">Cargando hitos...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
   </main>
 
   <footer class="footer container">
-    <p>Fuente: SEC EDGAR (<code>SC TO-T</code>, <code>DEFM14A</code>, <code>8-K</code>) y Yahoo Finance. Verifica siempre las condiciones de cierre en el folleto oficial.</p>
+    <p>Fuente: SEC EDGAR (<code>SC TO-T</code>, <code>DEFM14A</code>) y Yahoo Finance. Verifica siempre las condiciones de cierre en el folleto oficial.</p>
   </footer>
 
   <script src="cvr-mergers.js?v=__JS_HASH__"></script>
@@ -159,7 +131,6 @@ _CVR_HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 CVR_MERGERS_JS = r"""let allEvents = [];
-let milestones = [];
 let activeStatus = "ACTIVE";
 let sortKey = "filing_date";
 let sortDir = "desc";
@@ -278,36 +249,17 @@ function renderTable() {
   }).join("");
 }
 
-function renderMilestones() {
-  const tb = document.getElementById("milestonesBody");
-  if (!milestones.length) {
-    tb.innerHTML = `<tr><td colspan="4" class="empty">Sin hitos recientes registrados.</td></tr>`;
-    return;
-  }
-  tb.innerHTML = milestones.slice(0, 25).map((m) => {
-    const yf = m.ticker ? `https://finance.yahoo.com/quote/${encodeURIComponent(m.ticker)}` : "#";
-    return `<tr>
-      <td>${esc(m.filing_date)}</td>
-      <td><strong>${esc(m.company_name)}</strong></td>
-      <td>${m.ticker ? `<a class="ticker-link" href="${yf}" target="_blank" rel="noopener noreferrer">${esc(m.ticker)}</a>` : "—"}</td>
-      <td><a class="sec-link" href="${safeHref(m.sec_url)}" target="_blank" rel="noopener noreferrer">8-K Hito ↗</a></td>
-    </tr>`;
-  }).join("");
-}
-
 async function init() {
   try {
     const res = await fetch(`data/cvr_mergers.json?v=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     allEvents = Array.isArray(data.events) ? data.events : [];
-    milestones = Array.isArray(data.milestones_achieved) ? data.milestones_achieved : [];
 
     document.getElementById("updatedAt").textContent = `Actualizado: ${data.generated_at || "N/D"}`;
     document.getElementById("kpiActive").textContent = String(data.active_count ?? 0);
     document.getElementById("kpiFreeCvr").textContent = String(data.free_cvr_active_count ?? 0);
     document.getElementById("kpiTotal").textContent = String(data.count ?? allEvents.length);
-    document.getElementById("kpiMilestones").textContent = String(data.milestones_achieved_companies ?? milestones.length);
 
     populateYears(allEvents);
     if (!allEvents.some((e) => e.status === "ACTIVE") && allEvents.length) {
@@ -315,7 +267,6 @@ async function init() {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.status === "ALL"));
     }
     renderTable();
-    renderMilestones();
   } catch (err) {
     document.getElementById("cvrBody").innerHTML = `<tr><td colspan="11" class="empty">Error cargando data/cvr_mergers.json (${esc(err.message)}).</td></tr>`;
   }
@@ -1171,8 +1122,6 @@ def write_special_situation_pages(site_dir: Path, styles_css: str) -> Path:
             "count": 0,
             "active_count": 0,
             "free_cvr_active_count": 0,
-            "milestones_achieved_companies": 0,
-            "milestones_achieved": [],
             "events": [],
         },
         "insider_buys.json": {

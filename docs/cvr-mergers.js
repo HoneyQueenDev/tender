@@ -1,5 +1,4 @@
 let allEvents = [];
-let milestones = [];
 let activeStatus = "ACTIVE";
 let sortKey = "filing_date";
 let sortDir = "desc";
@@ -118,36 +117,17 @@ function renderTable() {
   }).join("");
 }
 
-function renderMilestones() {
-  const tb = document.getElementById("milestonesBody");
-  if (!milestones.length) {
-    tb.innerHTML = `<tr><td colspan="4" class="empty">Sin hitos recientes registrados.</td></tr>`;
-    return;
-  }
-  tb.innerHTML = milestones.slice(0, 25).map((m) => {
-    const yf = m.ticker ? `https://finance.yahoo.com/quote/${encodeURIComponent(m.ticker)}` : "#";
-    return `<tr>
-      <td>${esc(m.filing_date)}</td>
-      <td><strong>${esc(m.company_name)}</strong></td>
-      <td>${m.ticker ? `<a class="ticker-link" href="${yf}" target="_blank" rel="noopener noreferrer">${esc(m.ticker)}</a>` : "—"}</td>
-      <td><a class="sec-link" href="${safeHref(m.sec_url)}" target="_blank" rel="noopener noreferrer">8-K Hito ↗</a></td>
-    </tr>`;
-  }).join("");
-}
-
 async function init() {
   try {
     const res = await fetch(`data/cvr_mergers.json?v=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     allEvents = Array.isArray(data.events) ? data.events : [];
-    milestones = Array.isArray(data.milestones_achieved) ? data.milestones_achieved : [];
 
     document.getElementById("updatedAt").textContent = `Actualizado: ${data.generated_at || "N/D"}`;
     document.getElementById("kpiActive").textContent = String(data.active_count ?? 0);
     document.getElementById("kpiFreeCvr").textContent = String(data.free_cvr_active_count ?? 0);
     document.getElementById("kpiTotal").textContent = String(data.count ?? allEvents.length);
-    document.getElementById("kpiMilestones").textContent = String(data.milestones_achieved_companies ?? milestones.length);
 
     populateYears(allEvents);
     if (!allEvents.some((e) => e.status === "ACTIVE") && allEvents.length) {
@@ -155,7 +135,6 @@ async function init() {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.status === "ALL"));
     }
     renderTable();
-    renderMilestones();
   } catch (err) {
     document.getElementById("cvrBody").innerHTML = `<tr><td colspan="11" class="empty">Error cargando data/cvr_mergers.json (${esc(err.message)}).</td></tr>`;
   }
