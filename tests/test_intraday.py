@@ -21,8 +21,9 @@ def test_build_filing_index_url() -> None:
 def test_scan_preannouncements_filters_listed_and_deduplicates() -> None:
     listed = {
         "0001726445": ListedSecurity("0001726445", "Seer, Inc.", "SEER", "Nasdaq"),
+        "0001703056": ListedSecurity("0001703056", "ADT Inc.", "ADT", "NYSE"),
     }
-    fake_hits = {
+    hits_8k = {
         "0001193125-26-111111": EftsHit(
             accession_number="0001193125-26-111111",
             form="8-K",
@@ -30,6 +31,8 @@ def test_scan_preannouncements_filters_listed_and_deduplicates() -> None:
             ciks=("0001726445",),
             company_name="Seer, Inc.",
         ),
+    }
+    hits_toc = {
         "0001193125-26-222222": EftsHit(
             accession_number="0001193125-26-222222",
             form="SC TO-C",
@@ -37,18 +40,26 @@ def test_scan_preannouncements_filters_listed_and_deduplicates() -> None:
             ciks=("0009999999",),  # unlisted -> ignored
             company_name="Private Fund LLC",
         ),
+        "0001193125-26-333333": EftsHit(
+            accession_number="0001193125-26-333333",
+            form="SC TO-C",
+            filing_date="2026-12-27",
+            ciks=("0001703056",),  # fixed-price SC TO-C -> included
+            company_name="ADT Inc.",
+        ),
     }
 
-    with patch("sec_tender_offers.intraday.search_efts_filings", return_value=fake_hits):
+    def fake_search(identity, query, forms, start_date, end_date):
+        return hits_8k if "8-K" in forms else hits_toc
+
+    with patch("sec_tender_offers.intraday.search_efts_filings", side_effect=fake_search):
         alerts1, seen1 = scan_preannouncements(
             identity="Test test@example.com",
             listed_by_cik=listed,
             days=3,
             today=date(2026, 12, 27),
         )
-        assert len(alerts1) == 1
-        assert alerts1[0].ticker == "SEER"
-        assert alerts1[0].form == "8-K"
+        assert [(a.ticker, a.form) for a in alerts1] == [("ADT", "SC TO-C"), ("SEER", "8-K")]
 
         # Second scan with seen1 -> deduplicated
         alerts2, _ = scan_preannouncements(

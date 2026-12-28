@@ -23,6 +23,9 @@ PRE_ANNOUNCE_QUERY = (
     'OR "self-tender offer" OR ("issuer tender offer" AND "common stock") '
     'OR ("tender offer" AND "odd lot")'
 )
+SC_TO_C_PRE_ANNOUNCE_QUERY = (
+    '"tender offer" AND ("common stock" OR "common shares" OR "ordinary shares" OR "ADSs")'
+)
 PRE_ANNOUNCE_FORMS: tuple[str, ...] = ("8-K", "SC TO-C")
 
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}

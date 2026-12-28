@@ -13,7 +13,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from .efts import ODD_LOT_QUERY, PRE_ANNOUNCE_FORMS, PRE_ANNOUNCE_QUERY, search_efts_filings
+from .efts import (
+    ODD_LOT_QUERY,
+    PRE_ANNOUNCE_QUERY,
+    SC_TO_C_PRE_ANNOUNCE_QUERY,
+    search_efts_filings,
+)
 from .market import ListedSecurity, fetch_yahoo_prices
 
 logger = logging.getLogger(__name__)
@@ -129,17 +134,25 @@ def scan_preannouncements(
     seen_accessions: set[str] | None = None,
     today: date | None = None,
 ) -> tuple[list[FilingAlert], set[str]]:
-    """Query SEC EFTS for 8-K and SC TO-C pre-announcements on listed companies."""
+    """Query SEC EFTS for 8-K (strict query) and SC TO-C (all stock tender offers) on listed companies."""
     end_d = today or datetime.now(timezone.utc).date()
     start_d = end_d - timedelta(days=max(1, days))
     seen = set(seen_accessions or set())
-    hits = search_efts_filings(
+    hits_8k = search_efts_filings(
         identity=identity,
         query=PRE_ANNOUNCE_QUERY,
-        forms=PRE_ANNOUNCE_FORMS,
+        forms=("8-K",),
         start_date=start_d,
         end_date=end_d,
     )
+    hits_toc = search_efts_filings(
+        identity=identity,
+        query=SC_TO_C_PRE_ANNOUNCE_QUERY,
+        forms=("SC TO-C",),
+        start_date=start_d,
+        end_date=end_d,
+    )
+    hits = {**hits_8k, **hits_toc}
 
     alerts: list[FilingAlert] = []
     for adsh, hit in sorted(hits.items(), key=lambda kv: kv[1].filing_date, reverse=True):
