@@ -71,6 +71,12 @@ jobs:
             -o "$DL_DIR" \
             --site-dir docs
 
+          # Actualiza tambien la pagina separada de Reverse Splits Round-Up (ultimos 14 dias + splits pendientes)
+          PYTHONPATH=src "$PY" sec_downloader.py reverse-splits \
+            --days 14 \
+            --exchange NYSE Nasdaq \
+            --site-dir docs
+
       - name: Commit & push updated GitHub Pages data
         shell: bash
         run: |

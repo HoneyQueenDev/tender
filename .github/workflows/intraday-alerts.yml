@@ -63,6 +63,7 @@ jobs:
             --exchange NYSE Nasdaq \
             --min-floor-pct 1.0 \
             --dip-step-pct 3.0 \
+            --min-rs-profit 5.0 \
             --sync-on-new \
             -o "$DL_DIR" \
             --site-dir docs

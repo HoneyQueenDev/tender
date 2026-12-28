@@ -41,6 +41,11 @@ from .intraday import (
     scan_preannouncements,
 )
 from .market import ListedSecurity, load_listed_securities, pick_primary_listing
+from .reverse_splits import (
+    filter_alertable_reverse_splits,
+    scan_reverse_split_roundups,
+    write_reverse_splits_json,
+)
 from .search import (
     filing_accession,
     filing_cik_str,
@@ -48,7 +53,7 @@ from .search import (
     filing_to_dict,
     search_filings,
 )
-from .web import DEFAULT_SITE_DIR, build_static_site
+from .web import DEFAULT_SITE_DIR, build_static_site, write_reverse_splits_site_assets
 
 
 def _parse_iso_date(value: str) -> date:
@@ -428,6 +433,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Omite la comprobacion de precios en vivo en Yahoo Finance.",
     )
     intra_parser.add_argument(
+        "--min-rs-profit",
+        type=float,
+        default=5.0,
+        help="Beneficio bruto minimo estimado ($) para alertar de un Reverse Split Round-Up (default: 5.0).",
+    )
+    intra_parser.add_argument(
+        "--no-reverse-splits",
+        action="store_true",
+        help="Desactiva el radar intradia de Reverse Splits Round-Up (8-K).",
+    )
+    intra_parser.add_argument(
         "--webhook-url",
         help="URL de webhook (o variable de entorno TENDER_WEBHOOK_URL).",
     )
@@ -446,6 +462,52 @@ def build_parser() -> argparse.ArgumentParser:
         help="Identidad SEC EDGAR (opcional si esta en .env).",
     )
     intra_parser.add_argument("-v", "--verbose", action="store_true", help="Logs detallados.")
+
+    # Subcommand: reverse-splits (scan & update Reverse Split Round-Up 8-K page)
+    rs_parser = subparsers.add_parser(
+        "reverse-splits",
+        help="Escanea 8-K de Reverse Splits con redondeo al alza y actualiza docs/reverse-splits.html.",
+    )
+    rs_parser.add_argument(
+        "--days",
+        type=int,
+        default=14,
+        help="Ventana en dias hacia atras si no se indica --start-date (default: 14).",
+    )
+    rs_parser.add_argument(
+        "--start-date",
+        type=_parse_iso_date,
+        help="Fecha inicial YYYY-MM-DD (ej. 2026-01-01 para backfill anual).",
+    )
+    rs_parser.add_argument(
+        "--end-date",
+        type=_parse_iso_date,
+        help="Fecha final YYYY-MM-DD (por defecto hoy).",
+    )
+    rs_parser.add_argument(
+        "--exchange",
+        nargs="+",
+        default=["NYSE", "Nasdaq"],
+        help="Bolsas permitidas (default: NYSE Nasdaq).",
+    )
+    rs_parser.add_argument(
+        "--site-dir",
+        type=Path,
+        default=DEFAULT_SITE_DIR,
+        help=f"Carpeta de GitHub Pages (default: {DEFAULT_SITE_DIR}).",
+    )
+    rs_parser.add_argument(
+        "--no-sec-parse",
+        action="store_true",
+        help="Omite la lectura del HTML del 8-K (solo precios Yahoo Finance).",
+    )
+    rs_parser.add_argument(
+        "--identity",
+        "--user-agent",
+        dest="identity",
+        help="Identidad SEC EDGAR (opcional si esta en .env).",
+    )
+    rs_parser.add_argument("-v", "--verbose", action="store_true", help="Logs detallados.")
 
     return parser
 
@@ -625,6 +687,35 @@ def _handle_build_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_reverse_splits(args: argparse.Namespace) -> int:
+    identity = resolve_identity(args.identity)
+    listed_by_cik = _resolve_listed_map(identity=identity, exchanges=args.exchange)
+    today = datetime.now(timezone.utc).date()
+    end_date = args.end_date or today
+    start_date = args.start_date or (end_date - timedelta(days=max(1, args.days)))
+
+    site_dir: Path = args.site_dir
+    rs_json_path = site_dir / "data" / "reverse_splits.json"
+    payload, brand_new = scan_reverse_split_roundups(
+        identity=identity,
+        listed_by_cik=listed_by_cik,
+        start_date=start_date,
+        end_date=end_date,
+        existing_path=rs_json_path,
+        parse_sec_details=not args.no_sec_parse,
+        today=today,
+    )
+    write_reverse_splits_site_assets(site_dir)
+    write_reverse_splits_json(payload, rs_json_path)
+    print(
+        f"Reverse Splits Round-Up: {payload['count']} eventos totales "
+        f"({payload['upcoming_count']} proximos, {payload['executed_count']} ejecutados, "
+        f"{len(brand_new)} nuevos)."
+    )
+    print(f"Datos escritos en: {rs_json_path.resolve()}")
+    return 0
+
+
 def _handle_intraday(args: argparse.Namespace) -> int:
     identity = resolve_identity(args.identity)
     listed_by_cik = _resolve_listed_map(identity=identity, exchanges=args.exchange)
@@ -634,6 +725,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
 
     seen_pre = set(state.get("seen_preannouncements") or [])  # type: ignore[arg-type]
     seen_fil = set(state.get("seen_filings") or [])  # type: ignore[arg-type]
+    seen_rs = set(state.get("seen_reverse_splits") or [])  # type: ignore[arg-type]
     price_state = dict(state.get("price_alerts") or {})  # type: ignore[arg-type]
 
     new_filings, next_seen_fil = scan_new_intraday_filings(
@@ -650,10 +742,41 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         seen_accessions=seen_pre,
     )
 
+    rs_alerts = []
+    next_seen_rs = seen_rs
+    if not getattr(args, "no_reverse_splits", False):
+        today = datetime.now(timezone.utc).date()
+        site_dir: Path | None = args.site_dir
+        rs_json_path = (site_dir / "data" / "reverse_splits.json") if site_dir else None
+        prev_executed = 0
+        if rs_json_path and rs_json_path.is_file():
+            try:
+                prev_executed = int(json.loads(rs_json_path.read_text(encoding="utf-8")).get("executed_count", 0))
+            except Exception:
+                prev_executed = 0
+        rs_payload, rs_brand_new = scan_reverse_split_roundups(
+            identity=identity,
+            listed_by_cik=listed_by_cik,
+            start_date=today - timedelta(days=max(1, args.days)),
+            end_date=today,
+            existing_path=rs_json_path,
+            parse_sec_details=True,
+            today=today,
+        )
+        rs_alerts, next_seen_rs = filter_alertable_reverse_splits(
+            events=rs_payload.get("events", []),  # type: ignore[arg-type]
+            seen_accessions=seen_rs,
+            min_profit_usd=float(getattr(args, "min_rs_profit", 5.0)),
+        )
+        # Only write docs/data/reverse_splits.json intraday if something materially changed
+        if site_dir and rs_json_path and (rs_brand_new or int(rs_payload.get("executed_count", 0)) != prev_executed):
+            write_reverse_splits_site_assets(site_dir)
+            write_reverse_splits_json(rs_payload, rs_json_path)
+
     opportunities = []
     next_price_state = price_state
     if not args.no_prices:
-        site_dir: Path | None = args.site_dir
+        site_dir = args.site_dir
         offers_json = (site_dir / "data" / "offers.json") if site_dir else None
         overrides_json = (site_dir / "data" / "ai_overrides.json") if site_dir else None
         opportunities, next_price_state = check_open_price_opportunities(
@@ -668,12 +791,18 @@ def _handle_intraday(args: argparse.Namespace) -> int:
     print(
         f"Radar intradia: {len(new_filings)} nuevos filings odd-lot | "
         f"{len(preannouncements)} pre-anuncios 8-K/SC TO-C | "
+        f"{len(rs_alerts)} reverse splits round-up | "
         f"{len(opportunities)} oportunidades de precio."
     )
     for f in new_filings:
         print(f"  [NUEVO] {f.ticker} ({f.exchange}) {f.form} {f.filing_date} - {f.company_name}")
     for p in preannouncements:
         print(f"  [PRE]   {p.ticker} ({p.exchange}) {p.form} {p.filing_date} - {p.company_name}")
+    for rs in rs_alerts:
+        print(
+            f"  [RS]    {rs.ticker} ({rs.exchange}) {rs.ratio_display} ({rs.rounding_level}) "
+            f"est. +${rs.est_profit_gross:.2f} bruto / +${rs.est_profit_ibkr:.2f} IBKR"
+        )
     for o in opportunities:
         print(
             f"  [PRECIO] {o.ticker}: ${o.live_price:.2f} vs ${o.offer_price_min:.2f}-${o.offer_price_max:.2f} "
@@ -687,6 +816,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         new_filings=new_filings,
         preannouncements=preannouncements,
         opportunities=opportunities,
+        reverse_splits=rs_alerts,
         webhook_url=webhook_url,
         telegram_token=telegram_token,
         telegram_chat_id=telegram_chat_id,
@@ -699,6 +829,7 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         {
             "seen_preannouncements": sorted(next_seen_pre),
             "seen_filings": sorted(next_seen_fil),
+            "seen_reverse_splits": sorted(next_seen_rs),
             "price_alerts": next_price_state,
         },
     )
@@ -881,6 +1012,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _handle_analyze(args)
         if args.command == "build-site":
             return _handle_build_site(args)
+        if args.command == "reverse-splits":
+            return _handle_reverse_splits(args)
         if args.command == "intraday":
             return _handle_intraday(args)
         return _run_search_and_maybe_download(args)

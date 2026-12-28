@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEC Reverse Splits Round-Up Monitor</title>
+  <link rel="stylesheet" href="styles.css?v=482d166b" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>SEC Reverse Splits &mdash; Monitor Round-Up</h1>
+        <p class="subtitle">Seguimiento automático de reverse splits con redondeo al alza a 1 acción entera (NYSE &amp; Nasdaq)</p>
+      </div>
+      <div class="topbar-right">
+        <nav class="page-nav" aria-label="Secciones">
+          <a class="nav-link" href="index.html">Tender Offers (Odd-Lot)</a>
+          <a class="nav-link active" href="reverse-splits.html">Reverse Splits (Round-Up)</a>
+        </nav>
+        <div class="updated-badge" id="updatedAt">Cargando datos...</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpiGrid">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">Próximos / Activos (&ge; $5)</span>
+        <strong class="kpi-value" id="kpiUpcoming">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Splits Ejecutados (con P&amp;L)</span>
+        <strong class="kpi-value" id="kpiExecuted">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Beneficio Bruto (1 acc.)</span>
+        <strong class="kpi-value" id="kpiGross">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Neto Est. IBKR Tiered</span>
+        <strong class="kpi-value" id="kpiNetIbkr">-</strong>
+      </article>
+    </section>
+
+    <div class="info-banner">
+      <strong>Nota operativa (IBKR):</strong> El neto estimado descuenta <code>$0.80</code> ida y vuelta (plan <em>Tiered</em>, sin <em>reorg fee</em>). Desactiva <em>Trading en Fracciones</em> en IBKR y revisa siempre el nivel de redondeo (<strong>Beneficial</strong> vs <strong>DTC/Participante</strong>) desplegando la cláusula exacta del <code>8-K</code>.
+    </div>
+
+    <section class="controls">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-status="UPCOMING">Próximos</button>
+        <button class="tab" data-status="ALL">Todos</button>
+        <button class="tab" data-status="EXECUTED">Ejecutados</button>
+      </div>
+
+      <div class="filters">
+        <label class="checkbox-label">
+          <input type="checkbox" id="onlyMinProfit" checked />
+          Solo beneficio est. &ge; $5
+        </label>
+        <select id="roundingFilter" aria-label="Nivel de redondeo">
+          <option value="ALL">Todo redondeo</option>
+          <option value="BENEFICIAL">Beneficial Owner</option>
+          <option value="PARTICIPANT">DTC / Participante</option>
+          <option value="UNSPECIFIED">Sin especificar</option>
+        </select>
+        <select id="yearFilter" aria-label="Filtrar por año">
+          <option value="ALL">Todos los años</option>
+        </select>
+        <select id="exchangeFilter" aria-label="Filtrar por bolsa">
+          <option value="ALL">Todas las bolsas</option>
+          <option value="NYSE">NYSE</option>
+          <option value="Nasdaq">Nasdaq</option>
+        </select>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Buscar empresa o ticker (ej. ONCY, KRSA)..."
+          autocomplete="off"
+        />
+      </div>
+    </section>
+
+    <section class="table-wrapper">
+      <table id="splitsTable">
+        <thead>
+          <tr>
+            <th class="sortable" data-sort="status">Estado <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="company_name">Acción / Empresa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ticker">Símbolo <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="exchange">Bolsa <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="filing_date">Fecha 8-K <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="split_date">Fecha Split <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="ratio_num">Ratio <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="rounding_level">Redondeo <span class="sort-icon">↕</span></th>
+            <th class="sortable" data-sort="buy_price_1sh">Compra (1 acc.) <span class="sort-icon">↕</span></th>
+            <th>Post-Split / Est.</th>
+            <th class="sortable" data-sort="display_profit">Bruto / Neto IBKR <span class="sort-icon">↕</span></th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+        <tbody id="splitsBody">
+          <tr><td colspan="12" class="empty">Cargando reverse splits...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="summary-section" id="monthlySummarySection">
+      <div class="summary-header">
+        <div>
+          <h2>Resumen mensual de Reverse Splits ejecutados</h2>
+          <p class="subtitle">Cálculo real (1 acción pre-split &rarr; 1 acción redondeada vendida al cierre del día del split)</p>
+        </div>
+        <div class="summary-controls">
+          <div class="total-pill" id="summaryTotalPill">Neto IBKR: &mdash;</div>
+        </div>
+      </div>
+
+      <div class="chart-card" id="profitChartCard">
+        <div class="chart-header">
+          <span class="chart-title">Evolución mensual y beneficio neto acumulado (IBKR Tiered)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-pos"></span>Mes positivo</span>
+            <span class="legend-item"><span class="dot dot-neg"></span>Mes negativo</span>
+            <span class="legend-item"><span class="dot dot-line"></span>Acumulado</span>
+          </div>
+        </div>
+        <div id="profitChart" class="chart-container"></div>
+      </div>
+
+      <div class="table-wrapper">
+        <table id="summaryTable">
+          <thead>
+            <tr>
+              <th>Mes / Año</th>
+              <th>Splits</th>
+              <th>Símbolos</th>
+              <th class="num">Capital (1 acc.)</th>
+              <th class="num">Bruto</th>
+              <th class="num">Neto IBKR Tiered</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody">
+            <tr><td colspan="6" class="empty">Calculando resumen...</td></tr>
+          </tbody>
+          <tfoot id="summaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Fuente: SEC EDGAR (<code>8-K</code>) y Yahoo Finance. Verifica siempre la cláusula de fracciones en el 8-K y las condiciones de tu bróker antes de operar.</p>
+  </footer>
+
+  <script src="reverse-splits.js?v=f45c9452"></script>
+</body>
+</html>
