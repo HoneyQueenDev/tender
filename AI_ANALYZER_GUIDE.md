@@ -76,7 +76,7 @@ Cada clave es un `offer_key`. Puedes incluir **campos nuevos de IA** y **sobresc
 
 | Campo | Tipo | Uso |
 | :--- | :--- | :--- |
-| `ai_rating` | `string` | Etiqueta corta visible en la web: `"Atractiva"`, `"Neutral"`, `"Precaución"` o `"No operable"`. |
+| `ai_rating` | `string` | Etiqueta corta visible en la web: `"Muy Atractiva"` (verde), `"Atractiva"` (morado), `"Neutral"`, `"Precaución"` o `"Descartar"` / `"No operable"` (rojo). |
 | `ai_summary` | `string` | Resumen conciso en español (2–3 frases): importe máximo, tipo de oferta, confirmación de prioridad *odd-lot* y condiciones clave. |
 | `ai_risks` | `string` | Riesgos concretos en español (condición de financiación, divisa extranjera, oferta pequeña, riesgo de adjudicación en el suelo, etc.). |
 | `odd_lot_priority` | `string` | `"YES"` (exento de prorrateo para <100 acc.), `"NO_PRORATION_APPLIES"` (sujeto a prorrateo) o `"MENTIONED"`. |
@@ -106,19 +106,37 @@ Cada clave es un `offer_key`. Puedes incluir **campos nuevos de IA** y **sobresc
    - Revisa la sección *"Conditions of the Offer"*: indica en `ai_risks` si existe **condición de financiación** (*financing condition*), **condición mínima de aceptación** (*minimum tender condition*) o un tamaño de oferta muy reducido (< `$10M`).
 6. **Si la oferta ya cerró (`status: "CLOSED"`):**
    - Revisa la última enmienda `SC TO-I/A` (o `Form 8-K` si la nota de prensa se incorporó por referencia) para confirmar `final_repurchase_price` y si hubo prorrateo o cancelación.
+7. **Pre-anuncios (`8-K` / `SC TO-C`) y tamaño relativo de la recompra:**
+   - Indica siempre el **tamaño de la recompra en dólares y % aproximado del capital/float** (las recompras grandes ≥ 10%–15% financiadas con caja propia suelen empujar mejor el precio hacia el rango cuando se publica el `SC TO-I`).
+   - Comprueba si la oferta viene acompañada de resultados trimestrales negativos, emisión/canje de deuda, *warrants* o condiciones que puedan provocar una cancelación antes del `SC TO-I`.
+   - Evalúa si el precio actual sigue ofreciendo margen real **debajo del mínimo o en la parte baja del rango** (evita recomendar perseguir si los algoritmos ya llevaron la acción cerca del máximo).
+8. **Enfoque estratégico según tamaño de posición (99 acciones *odd-lot* vs >99 acciones):**
+   - **Hasta 99 acciones (con prioridad *odd-lot* confirmada):** se puede valorar mantener hasta la recompra final (100% exento de prorrateo) si el margen compensa las comisiones del bróker y el plazo.
+   - **Más de 99 acciones o pre-anuncio sin *odd-lot* confirmado aún:** evaluar únicamente como **operativa táctica de salida en mercado** (capturar el cierre del descuento entre el `8-K`/`SC TO-C` y la publicación del `SC TO-I`, o antes de la expiración). **Advertir siempre en `ai_risks`** de que quedarse al cierre final con >99 acciones expone a **prorrateo** y a un posible desplome post-oferta (*post-tender drop*) sobre las acciones devueltas.
 
 ---
 
 ## 4. Criterios recomendados para `ai_rating`
 
-- **`"Atractiva"`**: Acción ordinaria/ADS cotizada en NYSE/Nasdaq + prioridad *odd-lot* confirmada (`YES`) + precio fijo con descuento o subasta holandesa con buen margen respecto al precio actual + sin condiciones agresivas de cancelación.
-- **`"Neutral"`**: Prioridad *odd-lot* confirmada (`YES`), pero precio actual pegado al mínimo de una subasta holandesa, margen pequeño o condiciones de cierre a vigilar.
-- **`"Precaución"`**: Hay condición de financiación, riesgo cambiario (`CAD`), oferta muy pequeña, historial de alta volatilidad o letra pequeña restrictiva.
-- **`"No operable"`**: No tiene prioridad *odd-lot* (`NO_PRORATION_APPLIES`), es una oferta de canje (*Exchange Offer*) o el valor recomprado no es el ticker cotizado en bolsa.
+- **`"Muy Atractiva"`**: Acción ordinaria/ADS cotizada en NYSE/Nasdaq + prioridad *odd-lot* confirmada (`YES`) + cotización **por debajo del precio mínimo** (margen positivo garantizado incluso en el suelo) + financiada con caja propia y sin condiciones agresivas.
+- **`"Atractiva"`**: Prioridad *odd-lot* confirmada (`YES`) + recompra en efectivo sólida (idealmente ≥ 10% del capital, sin condición de financiación) + buen potencial respecto al techo del rango, o pre-anuncio `8-K`/`SC TO-C` en efectivo con descuento claro antes del `SC TO-I`.
+- **`"Neutral"`**: Prioridad *odd-lot* confirmada (`YES`), pero precio actual pegado al mínimo de una subasta holandesa, margen pequeño tras comisiones o plazo muy largo.
+- **`"Precaución"`**: Hay condición de financiación, riesgo cambiario (`CAD`), oferta muy pequeña (< `$10M`), alta volatilidad tras resultados, riesgo de cancelación en pre-anuncio o letra pequeña restrictiva.
+- **`"Descartar"` / `"No operable"`**: No tiene prioridad *odd-lot* (`NO_PRORATION_APPLIES` y no hay tesis táctica de salida en mercado), es una oferta de canje (*Exchange Offer*), deuda/warrants o el valor recomprado no es el ticker cotizado en bolsa (ej. acciones comunes no cotizadas como `PRIF-PD`).
 
 ---
 
-## 5. Reglas técnicas estrictas para la IA
+## 5. Reglas adicionales al analizar pre-anuncios (`8-K` y `SC TO-C`)
+
+Cuando el radar intradía (`intraday`) detecte un pre-anuncio en `8-K` o `SC TO-C` antes del `SC TO-I`, la IA debe responder explícitamente a estas 4 preguntas en `ai_summary` y `ai_risks`:
+1. **¿Es efectivo sobre acciones ordinarias cotizadas?** (Descartar inmediatamente notas/bonos, *warrants*, preferentes no operables o canjes puros).
+2. **¿Ya fija precio o rango y volumen?** Indicar importe, % del capital y si hay financiación asegurada (caja propia vs deuda).
+3. **¿Queda recorrido real tras la reacción inicial del mercado?** Comparar precio actual frente al mínimo y máximo anunciado.
+4. **Plan de salida recomendado:** recordar que, hasta que el `SC TO-I` confirme prioridad *odd-lot*, cualquier posición >99 acciones debe planificarse para **vender en mercado** al publicarse el `SC TO-I` (o antes del vencimiento), nunca asumiendo recompra íntegra al cierre.
+
+---
+
+## 6. Reglas técnicas estrictas para la IA
 
 - **Nunca borres** entradas antiguas de `docs/data/ai_overrides.json`.
 - **Nunca edites manualmente** `docs/data/offers.json` ni `docs/data/pending_ai.json`: modifica siempre `docs/data/ai_overrides.json` y ejecuta `python sec_downloader.py build-site ... --site-dir docs` para que la fusión sea limpia y consistente.
