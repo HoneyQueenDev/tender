@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SEC Tender Offers Odd-Lot Monitor</title>
-  <link rel="stylesheet" href="styles.css?v=482d166b" />
+  <link rel="stylesheet" href="styles.css?v=5ab403b8" />
 </head>
 <body>
   <header class="topbar">
@@ -34,6 +34,10 @@
         <strong class="kpi-value" id="kpiOpen">-</strong>
       </article>
       <article class="kpi-card">
+        <span class="kpi-label">Próximos (Pre-anuncios)</span>
+        <strong class="kpi-value" id="kpiDraft">-</strong>
+      </article>
+      <article class="kpi-card">
         <span class="kpi-label">Ofertas Cerradas</span>
         <strong class="kpi-value" id="kpiClosed">-</strong>
       </article>
@@ -46,6 +50,7 @@
     <section class="controls">
       <div class="tabs" role="tablist">
         <button class="tab active" data-status="OPEN">Abiertas</button>
+        <button class="tab" data-status="DRAFT">Próximos</button>
         <button class="tab" data-status="ALL">Todas</button>
         <button class="tab" data-status="CLOSED">Cerradas</button>
       </div>
@@ -151,6 +156,6 @@
     <p>Fuente: SEC EDGAR (<code>SC TO-I</code>, <code>SC TO-I/A</code>, <code>SC TO-T</code>) y Yahoo Finance. Información meramente informativa; verifica siempre el folleto oficial antes de operar.</p>
   </footer>
 
-  <script src="app.js?v=b5eb5c67"></script>
+  <script src="app.js?v=766edc18"></script>
 </body>
 </html>

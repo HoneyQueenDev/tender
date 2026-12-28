@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 DEFAULT_SITE_DIR = Path("docs")
@@ -68,6 +68,229 @@ def _load_historical_archive(archive_path: Path | None) -> list[dict[str, object
     except Exception:
         pass
     return []
+
+
+def _load_preannouncements(pre_path: Path | None) -> list[dict[str, object]]:
+    if pre_path is None or not pre_path.is_file():
+        return []
+    try:
+        raw = json.loads(pre_path.read_text(encoding="utf-8"))
+        items = raw.get("drafts", []) if isinstance(raw, dict) else raw
+        if isinstance(items, list):
+            return [dict(item) for item in items if isinstance(item, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def _normalize_draft_offer(item: dict[str, object]) -> dict[str, object]:
+    ticker = str(item.get("ticker") or "").strip().upper()
+    cik = str(item.get("cik") or "").strip().zfill(10)
+    filing_date = str(item.get("filing_date") or item.get("start_date") or "").strip()
+    form = str(item.get("form") or item.get("latest_form") or "SC TO-C").strip()
+    offer_key = str(item.get("offer_key") or (f"{ticker}_{filing_date}" if ticker else f"{cik}_{filing_date}"))
+    sec_url = str(item.get("sec_url") or item.get("edgar_url") or "").strip()
+    return {
+        "offer_key": offer_key,
+        "company_name": str(item.get("company_name") or "").strip(),
+        "ticker": ticker,
+        "exchange": str(item.get("exchange") or "").strip(),
+        "cik": cik,
+        "status": "DRAFT",
+        "start_date": filing_date,
+        "expiration_date": str(item.get("expiration_date") or "").strip(),
+        "days_remaining": None,
+        "security_type": str(item.get("security_type") or f"Pre-anuncio ({form})").strip(),
+        "offer_type": "PRE_ANNOUNCEMENT",
+        "offer_price_display": str(item.get("offer_price_display") or "Pendiente de SC TO-I").strip(),
+        "offer_price_min": item.get("offer_price_min"),
+        "offer_price_max": item.get("offer_price_max"),
+        "final_repurchase_price": None,
+        "odd_lot_priority": "TBD",
+        "market_price_current": item.get("market_price_current"),
+        "market_price_at_announcement": item.get("market_price_at_announcement"),
+        "capital_99_shares": None,
+        "profit_99_min": None,
+        "profit_99_max": None,
+        "return_pct_min": None,
+        "return_pct_max": None,
+        "latest_filing_date": filing_date,
+        "latest_form": form,
+        "alert_flags": f"PRÓXIMO ({form})",
+        "notes": str(item.get("notes") or f"Pre-anuncio {form} sin folleto oficial SC TO-I todavía").strip(),
+        "local_dir": "",
+        "sec_url": sec_url,
+        "ai_analyzed": False,
+        "ai_rating": "",
+        "ai_summary": "",
+        "ai_risks": "",
+    }
+
+
+def _merge_active_drafts(
+    official_offers: list[dict[str, object]],
+    raw_drafts: list[dict[str, object]],
+    overrides: dict[str, dict[str, object]],
+    max_age_days: int = 35,
+    today: date | None = None,
+) -> list[dict[str, object]]:
+    """Return active DRAFT offers not yet superseded by an official SC TO-I/T and within max_age_days."""
+    now_d = today or datetime.now(timezone.utc).date()
+    cutoff = now_d - timedelta(days=max_age_days)
+
+    # Index official offers by ticker and cik -> list of start dates
+    official_dates_by_ticker: dict[str, list[date]] = {}
+    official_dates_by_cik: dict[str, list[date]] = {}
+    for o in official_offers:
+        if o.get("status") == "DRAFT":
+            continue
+        sd_str = str(o.get("start_date") or "")
+        if not sd_str:
+            continue
+        try:
+            sd = date.fromisoformat(sd_str)
+        except ValueError:
+            continue
+        tk = str(o.get("ticker") or "").upper()
+        cik = str(o.get("cik") or "").zfill(10)
+        if tk:
+            official_dates_by_ticker.setdefault(tk, []).append(sd)
+        if cik:
+            official_dates_by_cik.setdefault(cik, []).append(sd)
+
+    # Deduplicate drafts by ticker (keep latest filing_date per ticker)
+    latest_by_ticker: dict[str, dict[str, object]] = {}
+    for item in raw_drafts:
+        draft = _normalize_draft_offer(item)
+        fd_str = str(draft.get("start_date") or "")
+        try:
+            fd = date.fromisoformat(fd_str)
+        except ValueError:
+            continue
+        if fd < cutoff:
+            continue
+        tk = str(draft.get("ticker") or "").upper()
+        cik = str(draft.get("cik") or "").zfill(10)
+        # Skip if an official SC TO-I/T already launched around or after the pre-announcement
+        superseded = any(sd >= fd - timedelta(days=5) for sd in official_dates_by_ticker.get(tk, [])) or any(
+            sd >= fd - timedelta(days=5) for sd in official_dates_by_cik.get(cik, [])
+        )
+        if superseded:
+            continue
+        dedup_key = tk or cik
+        prev = latest_by_ticker.get(dedup_key)
+        if prev is None or str(draft["start_date"]) >= str(prev["start_date"]):
+            latest_by_ticker[dedup_key] = draft
+
+    active_drafts: list[dict[str, object]] = []
+    for draft in sorted(latest_by_ticker.values(), key=lambda d: str(d.get("start_date") or ""), reverse=True):
+        offer_key = str(draft.get("offer_key") or "")
+        cik_key = f"{draft.get('cik')}_{draft.get('start_date')}"
+        ai_patch = overrides.get(offer_key) or overrides.get(cik_key)
+        if ai_patch:
+            draft.update(ai_patch)
+            draft["ai_analyzed"] = True
+        active_drafts.append(draft)
+    return active_drafts
+
+
+def upsert_preannouncements_json(
+    pre_path: Path,
+    new_items: list[dict[str, object]],
+    max_age_days: int = 35,
+    today: date | None = None,
+) -> bool:
+    """Merge new pre-announcement dicts into preannouncements.json. Return True if file changed."""
+    now_d = today or datetime.now(timezone.utc).date()
+    cutoff = (now_d - timedelta(days=max_age_days)).isoformat()
+    existing = _load_preannouncements(pre_path)
+    by_key: dict[str, dict[str, object]] = {}
+    for item in existing:
+        fd = str(item.get("filing_date") or item.get("start_date") or "")
+        if fd and fd < cutoff:
+            continue
+        tk = str(item.get("ticker") or item.get("cik") or "").upper()
+        if tk:
+            by_key[tk] = dict(item)
+
+    changed = False
+    for item in new_items:
+        tk = str(item.get("ticker") or item.get("cik") or "").upper()
+        if not tk:
+            continue
+        fd = str(item.get("filing_date") or item.get("start_date") or "")
+        prev = by_key.get(tk)
+        if prev is None or fd > str(prev.get("filing_date") or prev.get("start_date") or ""):
+            by_key[tk] = dict(item)
+            changed = True
+        elif item.get("market_price_current") is not None and prev.get("market_price_current") != item.get("market_price_current"):
+            prev["market_price_current"] = item.get("market_price_current")
+            changed = True
+
+    if changed or not pre_path.is_file():
+        pre_path.parent.mkdir(parents=True, exist_ok=True)
+        ordered = sorted(
+            by_key.values(),
+            key=lambda x: str(x.get("filing_date") or x.get("start_date") or ""),
+            reverse=True,
+        )
+        pre_path.write_text(
+            json.dumps(
+                {
+                    "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                    "drafts": ordered,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    return changed
+
+
+def sync_preannouncements_into_offers_json(site_dir: Path = DEFAULT_SITE_DIR) -> bool:
+    """Merge docs/data/preannouncements.json into existing docs/data/offers.json without requiring CSV."""
+    data_dir = site_dir / "data"
+    offers_path = data_dir / "offers.json"
+    if not offers_path.is_file():
+        return False
+    raw = json.loads(offers_path.read_text(encoding="utf-8"))
+    existing_offers = [o for o in raw.get("offers", []) if o.get("status") != "DRAFT"]
+    overrides = _load_ai_overrides(data_dir / "ai_overrides.json")
+    raw_drafts = _load_preannouncements(data_dir / "preannouncements.json")
+    drafts = _merge_active_drafts(existing_offers, raw_drafts, overrides)
+
+    # Re-apply ai_overrides to official offers too in case overrides were updated
+    for o in existing_offers:
+        ok = str(o.get("offer_key") or "")
+        ck = f"{o.get('cik')}_{o.get('start_date')}"
+        patch = overrides.get(ok) or overrides.get(ck)
+        if patch:
+            o.update(patch)
+            o["ai_analyzed"] = True
+
+    combined = existing_offers + drafts
+    open_count = sum(1 for o in combined if o.get("status") == "OPEN")
+    open_odd_lot = sum(1 for o in combined if o.get("status") == "OPEN" and o.get("odd_lot_priority") == "YES")
+    draft_count = len(drafts)
+    closed_count = sum(1 for o in combined if o.get("status") == "CLOSED")
+    ai_analyzed_count = sum(1 for o in combined if o.get("ai_analyzed"))
+
+    raw["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    raw["stats"] = {
+        "total": len(combined),
+        "open": open_count,
+        "open_odd_lot": open_odd_lot,
+        "draft": draft_count,
+        "closed": closed_count,
+        "ai_analyzed": ai_analyzed_count,
+    }
+    raw["offers"] = combined
+    offers_path.write_text(json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
+    (site_dir / "index.html").write_text(render_index_html(), encoding="utf-8")
+    (site_dir / "styles.css").write_text(_STYLES_CSS, encoding="utf-8")
+    (site_dir / "app.js").write_text(_APP_JS, encoding="utf-8")
+    return True
 
 
 def _row_to_offer_obj(row: dict[str, str]) -> dict[str, object]:
@@ -177,6 +400,7 @@ def build_offers_payload(
     summary_csv_path: Path,
     overrides_path: Path | None = None,
     archive_path: Path | None = None,
+    preannouncements_path: Path | None = None,
 ) -> dict[str, object]:
     """Read ofertas_resumen.csv, merge historical_archive.json and ai_overrides.json, and return JSON payload."""
     if not summary_csv_path.is_file():
@@ -221,10 +445,18 @@ def build_offers_payload(
             offer_obj.update(ai_patch)
             offer_obj["ai_analyzed"] = True
 
+    drafts = _merge_active_drafts(
+        offers,
+        _load_preannouncements(preannouncements_path),
+        overrides,
+    )
+    offers.extend(drafts)
+
     open_count = sum(1 for o in offers if o["status"] == "OPEN")
     open_odd_lot = sum(
         1 for o in offers if o["status"] == "OPEN" and o["odd_lot_priority"] == "YES"
     )
+    draft_count = len(drafts)
     closed_count = sum(1 for o in offers if o["status"] == "CLOSED")
     ai_analyzed_count = sum(1 for o in offers if o.get("ai_analyzed"))
 
@@ -234,6 +466,7 @@ def build_offers_payload(
             "total": len(offers),
             "open": open_count,
             "open_odd_lot": open_odd_lot,
+            "draft": draft_count,
             "closed": closed_count,
             "ai_analyzed": ai_analyzed_count,
         },
@@ -277,6 +510,10 @@ _INDEX_HTML = """<!DOCTYPE html>
         <strong class="kpi-value" id="kpiOpen">-</strong>
       </article>
       <article class="kpi-card">
+        <span class="kpi-label">Próximos (Pre-anuncios)</span>
+        <strong class="kpi-value" id="kpiDraft">-</strong>
+      </article>
+      <article class="kpi-card">
         <span class="kpi-label">Ofertas Cerradas</span>
         <strong class="kpi-value" id="kpiClosed">-</strong>
       </article>
@@ -289,6 +526,7 @@ _INDEX_HTML = """<!DOCTYPE html>
     <section class="controls">
       <div class="tabs" role="tablist">
         <button class="tab active" data-status="OPEN">Abiertas</button>
+        <button class="tab" data-status="DRAFT">Próximos</button>
         <button class="tab" data-status="ALL">Todas</button>
         <button class="tab" data-status="CLOSED">Cerradas</button>
       </div>
@@ -509,6 +747,12 @@ h1 {
   background: rgba(156, 163, 175, 0.14);
   color: var(--muted);
   border: 1px solid rgba(156, 163, 175, 0.3);
+}
+
+.badge-draft {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px dashed rgba(245, 158, 11, 0.55);
 }
 
 .info-banner {
@@ -1166,6 +1410,10 @@ function fmtStatusBadge(o) {
     }
     return '<span class="badge badge-open">ABIERTA</span>';
   }
+  if (o.status === "DRAFT") {
+    const formTag = o.latest_form ? ` · ${escapeHtml(o.latest_form)}` : "";
+    return `<span class="badge badge-draft" title="Pre-anuncio preliminar (todavía sin SC TO-I oficial)">PRÓXIMO${formTag}</span>`;
+  }
   if (o.status === "CLOSED") {
     return '<span class="badge badge-closed">CERRADA</span>';
   }
@@ -1182,7 +1430,7 @@ function fmtExpiration(o) {
 }
 
 function fmtMarketOrFinal(o) {
-  if (o.status === "OPEN") {
+  if (o.status === "OPEN" || o.status === "DRAFT") {
     return o.market_price_current !== null
       ? `${fmtMoney(o.market_price_current)} <span class="muted">en bolsa</span>`
       : '<span class="muted">—</span>';
@@ -1259,19 +1507,28 @@ function renderTable() {
 
   const filtered = allOffers
     .filter((o) => {
-      if (activeStatus !== "ALL" && o.status !== activeStatus) return false;
-      if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
-      if (hideSpecial && isSpecialNonCash(o)) return false;
+      if (activeStatus === "OPEN") {
+        if (o.status !== "OPEN" && o.status !== "DRAFT") return false;
+      } else if (activeStatus !== "ALL" && o.status !== activeStatus) {
+        return false;
+      }
+      if (onlyOddLot && o.status !== "DRAFT" && o.odd_lot_priority !== "YES") return false;
+      if (hideSpecial && o.status !== "DRAFT" && isSpecialNonCash(o)) return false;
       if (year !== "ALL" && getOfferYear(o) !== year) return false;
       if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
       if (query) {
-        const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type}`.toLowerCase();
+        const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type} ${o.latest_form || ""}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     })
     .slice()
-    .sort(compareOffers);
+    .sort((a, b) => {
+      if (!sortField && activeStatus === "OPEN" && a.status !== b.status) {
+        return a.status === "OPEN" ? -1 : 1;
+      }
+      return compareOffers(a, b);
+    });
 
   const tbody = document.getElementById("offersBody");
   if (!filtered.length) {
@@ -1614,6 +1871,8 @@ async function init() {
     document.getElementById("updatedAt").textContent = `Actualizado: ${payload.generated_at}`;
     document.getElementById("kpiOpenOddLot").textContent = payload.stats.open_odd_lot;
     document.getElementById("kpiOpen").textContent = payload.stats.open;
+    const draftEl = document.getElementById("kpiDraft");
+    if (draftEl) draftEl.textContent = payload.stats.draft ?? 0;
     document.getElementById("kpiClosed").textContent = payload.stats.closed;
     document.getElementById("kpiTotal").textContent = payload.stats.total;
 
@@ -2406,10 +2665,12 @@ def build_static_site(
         )
 
     archive_path = data_dir / "historical_archive.json"
+    pre_path = data_dir / "preannouncements.json"
     payload = build_offers_payload(
         summary_csv_path,
         overrides_path=overrides_path,
         archive_path=archive_path if archive_path.is_file() else None,
+        preannouncements_path=pre_path if pre_path.is_file() else None,
     )
 
     # Queue of OPEN odd-lot offers not yet analyzed by the external AI

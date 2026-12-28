@@ -171,3 +171,44 @@ def test_build_static_site_generates_docs_and_json(tmp_path: Path) -> None:
     count = export_historical_archive(csv_path, out_arch, max_year=2024)
     assert count == 0
     assert out_arch.is_file()
+
+    # Verify preannouncements.json merges as DRAFT (PRÓXIMO) and skips tickers with official SC TO-I
+    from datetime import date
+    from sec_tender_offers.web import sync_preannouncements_into_offers_json, upsert_preannouncements_json
+
+    today_str = date.today().isoformat()
+    pre_path = site_dir / "data" / "preannouncements.json"
+    upsert_preannouncements_json(
+        pre_path,
+        [
+            {
+                "offer_key": f"GPUS_{today_str}",
+                "company_name": "Hyperscale Data, Inc.",
+                "ticker": "GPUS",
+                "exchange": "NYSE",
+                "cik": "0000896493",
+                "filing_date": today_str,
+                "form": "SC TO-C",
+                "market_price_current": 0.1232,
+                "sec_url": "https://www.sec.gov/Archives/edgar/data/896493/000119380526001684/0001193805-26-001684-index.htm",
+            },
+            {
+                "offer_key": "GTE_2026-12-18",
+                "company_name": "Gran Tierra Energy Inc.",
+                "ticker": "GTE",
+                "exchange": "NYSE",
+                "cik": "0001273441",
+                "filing_date": "2026-12-18",
+                "form": "SC TO-C",
+                "market_price_current": 9.93,
+                "sec_url": "https://www.sec.gov/example",
+            },
+        ],
+    )
+    assert sync_preannouncements_into_offers_json(site_dir) is True
+    payload4 = json.loads((site_dir / "data" / "offers.json").read_text(encoding="utf-8"))
+    drafts = [o for o in payload4["offers"] if o["status"] == "DRAFT"]
+    assert len(drafts) == 1
+    assert drafts[0]["ticker"] == "GPUS"
+    assert payload4["stats"]["draft"] == 1
+    assert "PRÓXIMO" in (site_dir / "app.js").read_text(encoding="utf-8")

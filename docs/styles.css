@@ -110,6 +110,12 @@ h1 {
   border: 1px solid rgba(156, 163, 175, 0.3);
 }
 
+.badge-draft {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px dashed rgba(245, 158, 11, 0.55);
+}
+
 .info-banner {
   background: rgba(56, 189, 248, 0.08);
   border: 1px solid rgba(56, 189, 248, 0.3);

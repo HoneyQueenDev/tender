@@ -21,5 +21,29 @@
     "ai_rating": "Descartar",
     "ai_summary": "NO OPERABLE en bolsa: la recompra al 100% del NAV es exclusivamente para acciones comunes no cotizadas (sin mercado público). El ticker PRIF-PD en NYSE corresponde a acciones preferentes no incluidas en la oferta.",
     "ai_risks": "No comprar PRIF-PD pensando que entra en el tender offer: el folleto confirma que las acciones objeto de la oferta no cotizan en ninguna bolsa."
+  },
+  "GPUS_2026-12-28": {
+    "offer_price_display": "$0.19 (Previsto SC TO-C)",
+    "offer_price_min": 0.19,
+    "offer_price_max": 0.19,
+    "ai_rating": "Precaución",
+    "ai_summary": "Pre-anuncio (SC TO-C) de intención de lanzar hacia el 8-ene-2027 una recompra en efectivo de hasta $5M (~12% del capital) a $0.19/acción. Aún NO existe folleto oficial SC TO-I ni confirmación de prioridad odd-lot.",
+    "ai_risks": "Penny stock (~$0.12) con alto riesgo de dilución y sujeta aún a aprobación del Consejo. Para <=99 acc. el beneficio bruto máximo sería apenas ~$6.60 (no cubre comisiones); con >99 acc. hay fuerte riesgo de prorrateo y caída post-oferta."
+  },
+  "DXLG_2026-12-28": {
+    "offer_price_display": "$0.85 (Parcial terceros)",
+    "offer_price_min": 0.85,
+    "offer_price_max": 0.85,
+    "ai_rating": "Descartar",
+    "ai_summary": "Pre-anuncio (SC TO-C) de una potencial oferta parcial de terceros (acreedores de FullBeauty) ligada a la junta de fusión del 29-dic-2026. No es un issuer tender offer con prioridad odd-lot.",
+    "ai_risks": "El propio Consejo de DXLG recomienda votar EN CONTRA: incluso si saliera adelante, solo cubriría ~42% en efectivo ($0.36/acción efectivo) dejando el 58% en capital de una entidad muy endeudada."
+  },
+  "CMRC_2026-12-28": {
+    "offer_price_display": "$4.15 (OPA adquisición)",
+    "offer_price_min": 4.15,
+    "offer_price_max": 4.15,
+    "ai_rating": "Descartar",
+    "ai_summary": "Pre-anuncio (SC TO-C) de OPA amistosa de adquisición total en efectivo por Haveli Investments a $4.15/acción. Es un arbitraje de fusión estándar, no una recompra odd-lot.",
+    "ai_risks": "Ya cotiza a ~$4.12 (<0.8% de margen bruto hasta el cierre) con asimetría negativa si la operación se retrasara o cancelara."
   }
 }

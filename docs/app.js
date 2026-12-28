@@ -160,6 +160,10 @@ function fmtStatusBadge(o) {
     }
     return '<span class="badge badge-open">ABIERTA</span>';
   }
+  if (o.status === "DRAFT") {
+    const formTag = o.latest_form ? ` · ${escapeHtml(o.latest_form)}` : "";
+    return `<span class="badge badge-draft" title="Pre-anuncio preliminar (todavía sin SC TO-I oficial)">PRÓXIMO${formTag}</span>`;
+  }
   if (o.status === "CLOSED") {
     return '<span class="badge badge-closed">CERRADA</span>';
   }
@@ -176,7 +180,7 @@ function fmtExpiration(o) {
 }
 
 function fmtMarketOrFinal(o) {
-  if (o.status === "OPEN") {
+  if (o.status === "OPEN" || o.status === "DRAFT") {
     return o.market_price_current !== null
       ? `${fmtMoney(o.market_price_current)} <span class="muted">en bolsa</span>`
       : '<span class="muted">—</span>';
@@ -253,19 +257,28 @@ function renderTable() {
 
   const filtered = allOffers
     .filter((o) => {
-      if (activeStatus !== "ALL" && o.status !== activeStatus) return false;
-      if (onlyOddLot && o.odd_lot_priority !== "YES") return false;
-      if (hideSpecial && isSpecialNonCash(o)) return false;
+      if (activeStatus === "OPEN") {
+        if (o.status !== "OPEN" && o.status !== "DRAFT") return false;
+      } else if (activeStatus !== "ALL" && o.status !== activeStatus) {
+        return false;
+      }
+      if (onlyOddLot && o.status !== "DRAFT" && o.odd_lot_priority !== "YES") return false;
+      if (hideSpecial && o.status !== "DRAFT" && isSpecialNonCash(o)) return false;
       if (year !== "ALL" && getOfferYear(o) !== year) return false;
       if (exchange !== "ALL" && o.exchange.toLowerCase() !== exchange.toLowerCase()) return false;
       if (query) {
-        const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type}`.toLowerCase();
+        const hay = `${o.company_name} ${o.ticker} ${o.exchange} ${o.offer_type} ${o.latest_form || ""}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     })
     .slice()
-    .sort(compareOffers);
+    .sort((a, b) => {
+      if (!sortField && activeStatus === "OPEN" && a.status !== b.status) {
+        return a.status === "OPEN" ? -1 : 1;
+      }
+      return compareOffers(a, b);
+    });
 
   const tbody = document.getElementById("offersBody");
   if (!filtered.length) {
@@ -608,6 +621,8 @@ async function init() {
     document.getElementById("updatedAt").textContent = `Actualizado: ${payload.generated_at}`;
     document.getElementById("kpiOpenOddLot").textContent = payload.stats.open_odd_lot;
     document.getElementById("kpiOpen").textContent = payload.stats.open;
+    const draftEl = document.getElementById("kpiDraft");
+    if (draftEl) draftEl.textContent = payload.stats.draft ?? 0;
     document.getElementById("kpiClosed").textContent = payload.stats.closed;
     document.getElementById("kpiTotal").textContent = payload.stats.total;
 

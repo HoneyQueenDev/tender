@@ -40,7 +40,7 @@ from .intraday import (
     scan_new_intraday_filings,
     scan_preannouncements,
 )
-from .market import ListedSecurity, load_listed_securities, pick_primary_listing
+from .market import ListedSecurity, fetch_yahoo_prices, load_listed_securities, pick_primary_listing
 from .reverse_splits import (
     filter_alertable_reverse_splits,
     scan_reverse_split_roundups,
@@ -53,7 +53,13 @@ from .search import (
     filing_to_dict,
     search_filings,
 )
-from .web import DEFAULT_SITE_DIR, build_static_site, write_reverse_splits_site_assets
+from .web import (
+    DEFAULT_SITE_DIR,
+    build_static_site,
+    sync_preannouncements_into_offers_json,
+    upsert_preannouncements_json,
+    write_reverse_splits_site_assets,
+)
 
 
 def _parse_iso_date(value: str) -> date:
@@ -741,6 +747,30 @@ def _handle_intraday(args: argparse.Namespace) -> int:
         days=args.days,
         seen_accessions=seen_pre,
     )
+
+    if preannouncements and args.site_dir:
+        draft_items: list[dict[str, object]] = []
+        for p in preannouncements:
+            live_px = None
+            if not args.no_prices and p.ticker:
+                _, live_px = fetch_yahoo_prices(p.ticker)
+            draft_items.append(
+                {
+                    "offer_key": f"{p.ticker}_{p.filing_date}" if p.ticker else f"{p.cik}_{p.filing_date}",
+                    "company_name": p.company_name,
+                    "ticker": p.ticker,
+                    "exchange": p.exchange,
+                    "cik": p.cik,
+                    "filing_date": p.filing_date,
+                    "form": p.form,
+                    "accession_number": p.accession_number,
+                    "market_price_current": live_px,
+                    "sec_url": p.edgar_url,
+                }
+            )
+        pre_path = args.site_dir / "data" / "preannouncements.json"
+        if upsert_preannouncements_json(pre_path, draft_items):
+            sync_preannouncements_into_offers_json(args.site_dir)
 
     rs_alerts = []
     next_seen_rs = seen_rs
