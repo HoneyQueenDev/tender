@@ -2,7 +2,7 @@ name: Daily SEC Odd-Lot Tender Offers
 
 on:
   schedule:
-    # Lunes a viernes a las 22:15 UTC (tras el cierre de Wall Street)
+    # Lunes a viernes a las 22:15 UTC (tras el cierre de Wall Street, re-registrado por User)
     - cron: "15 22 * * 1-5"
   workflow_dispatch:
 
