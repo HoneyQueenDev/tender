@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-29 04:14 UTC",
-  "count": 99,
-  "active_count": 6,
+  "generated_at": "2026-12-29 21:23 UTC",
+  "count": 100,
+  "active_count": 7,
   "free_cvr_active_count": 1,
   "events": [
     {
@@ -123,6 +123,26 @@
       "is_free_cvr": false,
       "snippet": "",
       "sec_url": "https://www.sec.gov/Archives/edgar/data/1479615/000119312526489943/0001193125-26-489943-index.htm"
+    },
+    {
+      "event_key": "SKYE_2026",
+      "cik": "0001516551",
+      "ticker": "SKYE",
+      "exchange": "Nasdaq",
+      "company_name": "Skye Bioscience, Inc.",
+      "filing_date": "2026-12-29",
+      "form": "DEFM14A",
+      "accession_number": "0001628280-26-081410",
+      "status": "ACTIVE",
+      "cash_per_share": null,
+      "cvr_max_per_share": null,
+      "ann_price": 1.02,
+      "live_price": 1.02,
+      "implied_cvr_cost": null,
+      "cash_spread_pct": null,
+      "is_free_cvr": false,
+      "snippet": "in a Nasdaq-listed, fibrosis-focused company with a funded Phase 2 program, together with contingent value rights for a percentage of the net proceeds, if any, from monetization of nimacimab within 12 months after the closing, on the terms and subject to the conditions set forth in the accompanyi...",
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/1516551/000162828026081410/0001628280-26-081410-index.htm"
     },
     {
       "event_key": "0001396814_2026",
