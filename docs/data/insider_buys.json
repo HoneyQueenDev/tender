@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-29 04:14 UTC",
+  "generated_at": "2026-12-29 13:03 UTC",
   "tactical_hold_days": 30,
   "simulated_capital_usd": 1000,
-  "count": 100,
-  "active_count": 9,
+  "count": 101,
+  "active_count": 10,
   "closed_count": 91,
   "events": [
     {
@@ -27,6 +27,28 @@
       "pnl_1000": 0.0,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/1986694/000149315226058366/0001493152-26-058366-index.htm"
+    },
+    {
+      "event_key": "DCM_2026-12-28",
+      "ticker": "DCM",
+      "exchange": "NYSE",
+      "cik": "0000102109",
+      "company_name": "DeFi Capital Markets, Inc.",
+      "filing_date": "2026-12-28",
+      "accession_number": "0001214659-26-015849",
+      "insider_role": "CEO",
+      "cluster_count": 1,
+      "status": "ACTIVE",
+      "days_remaining": 29,
+      "entry_date": "2026-12-28",
+      "entry_price": 4.25,
+      "exit_date": "2027-01-27",
+      "exit_price": 4.25,
+      "return_pct": 0.0,
+      "alpha_vs_spy_pct": 0.0,
+      "pnl_1000": 0.0,
+      "is_outlier_250": false,
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/102109/000121465926015849/0001214659-26-015849-index.htm"
     },
     {
       "event_key": "COPR_2026-12-18",
