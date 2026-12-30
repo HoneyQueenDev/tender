@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 22:15 UTC",
+  "generated_at": "2026-12-30 02:43 UTC",
   "entry_delay_days": 7,
   "tactical_hold_days": 90,
   "simulated_capital_usd": 1000,
@@ -23,7 +23,7 @@
       "exit_price": 87.39,
       "etf_drop_pct": 0.41,
       "return_pct": -25.46,
-      "alpha_vs_spy_pct": -20.08,
+      "alpha_vs_spy_pct": -25.46,
       "pnl_1000": -254.6,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/866374/000119312526413173/0001193125-26-413173-index.htm"
@@ -44,7 +44,7 @@
       "exit_price": 471.05,
       "etf_drop_pct": 3.81,
       "return_pct": 1.08,
-      "alpha_vs_spy_pct": 3.48,
+      "alpha_vs_spy_pct": 1.08,
       "pnl_1000": 10.8,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/64040/000006404026000053/0000064040-26-000053-index.htm"
@@ -65,7 +65,7 @@
       "exit_price": 315.19,
       "etf_drop_pct": 8.15,
       "return_pct": -4.31,
-      "alpha_vs_spy_pct": -0.33,
+      "alpha_vs_spy_pct": -4.31,
       "pnl_1000": -43.1,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/1048911/000104891126000128/0001048911-26-000128-index.htm"
@@ -86,7 +86,7 @@
       "exit_price": 253.77,
       "etf_drop_pct": -17.84,
       "return_pct": 146.21,
-      "alpha_vs_spy_pct": 148.03,
+      "alpha_vs_spy_pct": 146.21,
       "pnl_1000": 1462.1,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/0001104659-26-122032-index.htm"
@@ -107,7 +107,7 @@
       "exit_price": 130.51,
       "etf_drop_pct": 4.07,
       "return_pct": -3.64,
-      "alpha_vs_spy_pct": -0.89,
+      "alpha_vs_spy_pct": -3.64,
       "pnl_1000": -36.4,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/769520/000110465926123057/0001104659-26-123057-index.htm"
@@ -128,7 +128,7 @@
       "exit_price": 214.39,
       "etf_drop_pct": 1.01,
       "return_pct": -0.61,
-      "alpha_vs_spy_pct": 2.14,
+      "alpha_vs_spy_pct": -0.61,
       "pnl_1000": -6.1,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/10795/000162828026070511/0001628280-26-070511-index.htm"
@@ -149,7 +149,7 @@
       "exit_price": 333.78,
       "etf_drop_pct": 1.04,
       "return_pct": 6.14,
-      "alpha_vs_spy_pct": 8.54,
+      "alpha_vs_spy_pct": 6.14,
       "pnl_1000": 61.4,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/1636519/000162828026071321/0001628280-26-071321-index.htm"
@@ -170,7 +170,7 @@
       "exit_price": 36.7,
       "etf_drop_pct": -2.54,
       "return_pct": -0.38,
-      "alpha_vs_spy_pct": -4.77,
+      "alpha_vs_spy_pct": -0.38,
       "pnl_1000": -3.8,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/1357615/000114036126047039/0001140361-26-047039-index.htm"
@@ -191,7 +191,7 @@
       "exit_price": 87.39,
       "etf_drop_pct": 22.32,
       "return_pct": -0.14,
-      "alpha_vs_spy_pct": -0.79,
+      "alpha_vs_spy_pct": -0.14,
       "pnl_1000": -1.4,
       "is_outlier_250": false,
       "sec_url": "https://www.sec.gov/Archives/edgar/data/866374/000119312526495915/0001193125-26-495915-index.htm"
