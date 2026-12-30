@@ -1,6 +1,18 @@
 {
-  "generated_at": "2026-12-28 22:13 UTC",
+  "generated_at": "2026-12-30 21:13 UTC",
   "drafts": [
+    {
+      "offer_key": "ADC_2026-12-30",
+      "company_name": "AGREE REALTY CORP",
+      "ticker": "ADC",
+      "exchange": "NYSE",
+      "cik": "0000917251",
+      "filing_date": "2026-12-30",
+      "form": "8-K",
+      "accession_number": "0000917251-26-000080",
+      "market_price_current": 72.7,
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/917251/000091725126000080/0000917251-26-000080-index.htm"
+    },
     {
       "offer_key": "GPUS_2026-12-28",
       "company_name": "Hyperscale Data, Inc.",
