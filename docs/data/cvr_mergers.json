@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31 22:15 UTC",
+  "generated_at": "2027-01-01 02:46 UTC",
   "count": 101,
   "active_count": 8,
   "free_cvr_active_count": 1,
@@ -156,8 +156,8 @@
       "status": "ACTIVE",
       "cash_per_share": null,
       "cvr_max_per_share": null,
-      "ann_price": null,
-      "live_price": 0.201,
+      "ann_price": 0.23,
+      "live_price": 0.2265,
       "implied_cvr_cost": null,
       "cash_spread_pct": null,
       "is_free_cvr": false,
