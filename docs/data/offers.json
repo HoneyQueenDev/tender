@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01 22:15 UTC",
+  "generated_at": "2027-01-02 02:42 UTC",
   "stats": {
     "total": 93,
     "open": 3,
@@ -18,7 +18,7 @@
       "status": "OPEN",
       "start_date": "2026-12-18",
       "expiration_date": "2027-01-19",
-      "days_remaining": 18,
+      "days_remaining": 17,
       "security_type": "Common Stock",
       "offer_type": "Modified Dutch Auction",
       "offer_price_display": "$9.95 – $10.95 (Rango)",
@@ -53,7 +53,7 @@
       "status": "OPEN",
       "start_date": "2026-06-18",
       "expiration_date": "2027-01-29",
-      "days_remaining": 28,
+      "days_remaining": 27,
       "security_type": "Common Stock",
       "offer_type": "100% NAV",
       "offer_price_display": "100% NAV (No cotizada)",
@@ -88,7 +88,7 @@
       "status": "OPEN",
       "start_date": "2026-12-14",
       "expiration_date": "2027-02-18",
-      "days_remaining": 48,
+      "days_remaining": 47,
       "security_type": "Common Stock",
       "offer_type": "Modified Dutch Auction",
       "offer_price_display": "$9.50 – $10.50 (Rango)",
