@@ -1,19 +1,23 @@
 {
   "_comment": "Entradas de análisis IA externo indexadas por TICKER_YYYY-MM-DD (ej. GTE_2026-12-18). Ver AI_ANALYZER_GUIDE.md.",
   "SEER_2026-11-30": {
+    "status": "CLOSED",
+    "odd_lot_priority": "YES",
+    "expiration_date": "2026-12-29",
+    "final_repurchase_price": 2.05,
     "ai_rating": "Muy Atractiva",
-    "ai_summary": "Subasta holandesa de hasta $40M (~30,3% del capital) en $2.05–$2.35 con prioridad odd-lot (<100 acc.) confirmada, 100% financiada con caja propia y sin mínimo de aceptación. Cotiza por debajo del suelo ($1.95), con poco capital requerido (~$193). Extendida hasta el 25-feb-2027.",
-    "ai_risks": "Plazo largo tras la extensión (~60 días). Verificar si tu bróker cobra comisión fija por tender voluntario, ya que en importes de ~$193 puede reducir mucho el beneficio neto."
+    "ai_summary": "CERRADA (31-dic-2026, SC TO-I/A Amend. 3): Recompró 19,51M de acciones (~34,7% del capital, $40,0M) al precio final de $2.05/acción. Los lotes odd-lot (<100 acc.) fueron aceptados al 100% sin prorrateo (prorrateo general: 79,1%).",
+    "ai_risks": "Tras expirar el 29-dic-2026 la acción cayó en mercado a ~$1.77, confirmando la importancia de la exención odd-lot (quienes acudieron con >99 acc. quedaron con el 20,9% sobrante expuesto a la caída post-oferta)."
   },
   "GTE_2026-12-18": {
-    "ai_rating": "Atractiva",
-    "ai_summary": "Subasta holandesa grande de hasta $80M (~20%–22% del capital) en $9.95–$10.95 con prioridad odd-lot (<100 acc.) confirmada. Sin condición de financiación ni mínimo de acciones (caja disponible).",
-    "ai_risks": "Cotiza justo en el mínimo del rango ($9.95): si el precio final cierra en $9.95 el margen bruto sería $0 (riesgo de comisiones), aunque con potencial de hasta +$99 (+10%) si cierra en $10.95."
+    "ai_rating": "Muy Atractiva",
+    "ai_summary": "Subasta holandesa grande de hasta $80M (~20%–22% del capital) en $9.95–$10.95 con prioridad odd-lot (<100 acc.) confirmada, sin condición de financiación ni mínimo. Cotiza ya por debajo del suelo (~$9.83 vs $9.95) a ~17 días del vencimiento (19-ene-2027).",
+    "ai_risks": "Si adjudica en el suelo ($9.95) el beneficio bruto en 99 acc. a $9.83 es modesto (~+$11.88, +1,2%), con potencial de hasta +$110.88 (+11,4%) si cierra en $10.95. Tener en cuenta el cierre anticipado de instrucciones en IBKR (1–2 días hábiles antes del 19-ene)."
   },
   "BARK_2026-12-14": {
     "ai_rating": "Atractiva",
-    "ai_summary": "Subasta holandesa de hasta $5M (~6% del capital) en $9.50–$10.50 con prioridad odd-lot (<100 acc.) confirmada. Financiada con caja propia ($19M disponibles) y sin condición de financiación ni mínimo.",
-    "ai_risks": "Oferta relativamente pequeña ($5M), plazo de ~53 días y cotización pegada al suelo ($9.49 vs $9.50): si se adjudica al mínimo apenas cubriría gastos del bróker."
+    "ai_summary": "Subasta holandesa de hasta $5M (~6% del capital) en $9.50–$10.50 con prioridad odd-lot (<100 acc.) confirmada, financiada con caja propia y sin mínimo. Tras retroceder a ~$9.22 ofrece ~+$27.72 (+3,0%) brutos al suelo y hasta +$126.72 (+13,9%) al techo en 99 acciones.",
+    "ai_risks": "Novedad (8-K 31-dic-2026): el 29-dic cesaron sin causa a la CFO y nombraron CFO interino (sin desacuerdos contables declarados). Oferta pequeña ($5M) con vencimiento el 18-feb-2027: vigilar que no haya enmiendas o condiciones adversas."
   },
   "PRIF-PD_2026-06-18": {
     "offer_type": "100% NAV",
@@ -45,5 +49,11 @@
     "ai_rating": "Descartar",
     "ai_summary": "Pre-anuncio (SC TO-C) de OPA amistosa de adquisición total en efectivo por Haveli Investments a $4.15/acción. Es un arbitraje de fusión estándar, no una recompra odd-lot.",
     "ai_risks": "Ya cotiza a ~$4.12 (<0.8% de margen bruto hasta el cierre) con asimetría negativa si la operación se retrasara o cancelara."
+  },
+  "ADC_2026-12-30": {
+    "offer_price_display": "Sin oferta (Falso positivo 8-K)",
+    "ai_rating": "Descartar",
+    "ai_summary": "Falso positivo en 8-K (Item 1.01 / 5.02): Agree Realty aprobó unidades de incentivos (LTIP Units) para directivos. Saltó por una mención legal genérica a 'self-tender offer' dentro del contrato de su Operating Partnership (Exhibit 10.1).",
+    "ai_risks": "No existe ningún tender offer anunciado ni previsto sobre las acciones de ADC."
   }
 }
